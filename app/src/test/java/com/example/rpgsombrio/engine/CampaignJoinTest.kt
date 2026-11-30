@@ -62,7 +62,7 @@ class CampaignJoinTest {
 
     @Test fun playerJoinsCampaignOverTheNetwork() {
         val joined = LinkedBlockingQueue<ClientMsg.JoinCampaign>()
-        val host = TableHost("4821", post, { _, _ -> }, { }, info.encode()) { joined.add(it) }
+        val host = TableHost("4821", post, { _, _ -> }, { }, info.encode(), onJoinCampaign = { joined.add(it) })
         assertEquals(null, host.start(0))
         try {
             val results = LinkedBlockingQueue<JoinResult>()
