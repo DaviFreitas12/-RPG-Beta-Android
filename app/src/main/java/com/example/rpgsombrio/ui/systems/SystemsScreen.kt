@@ -239,8 +239,7 @@ internal fun SystemsScreen(modifier: Modifier = Modifier) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Copie este JSON para compartilhar ou fazer backup do sistema:", color = Muted, fontSize = 13.sp)
-                    Text(json.take(900) + if (json.length > 900) "
-..." else "", color = Ink, fontSize = 11.sp)
+                    Text(json.take(900) + if (json.length > 900) "\n  ..." else "", color = Ink, fontSize = 11.sp)
                 }
             },
             confirmButton = {
