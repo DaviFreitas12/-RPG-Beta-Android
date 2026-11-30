@@ -53,14 +53,16 @@ import com.example.rpgsombrio.ui.theme.Muted
 import com.example.rpgsombrio.ui.theme.Panel2
 
 /**
- * Calculadora de criação (0.10.3). Mostra, por atributo, o valor base (compra, array ou rolagem), o bônus de raça e
- * antecedente (aplicado depois) e o valor final. A regra vem de [com.example.rpgsombrio.data.creationRuleFor].
- * Toda a lógica está em `data/CreationRules.kt`; aqui só há tela.
+ * Calculadora de criação (série 0.11.x). Mostra, por atributo (e por grupo quando configurado),
+ * o valor base (compra, array ou rolagem), o bônus de raça e antecedente e o valor final.
  */
 @Composable
 internal fun CreationPanel(
-    sheet: CharacterSheet, profile: SystemProfile, rule: CreationRule,
-    onChange: (CharacterSheet) -> Unit
+    sheet: CharacterSheet,
+    profile: SystemProfile,
+    rule: CreationRule,
+    onChange: (CharacterSheet) -> Unit,
+    showFinalizeButton: Boolean = true
 ) {
     val keys = profile.attributes.map { it.key }
     val labels = profile.attributes.associate { it.key to it.abbr }
@@ -72,22 +74,44 @@ internal fun CreationPanel(
     Text(CreationMethod.hint(rule.method), color = Muted, fontSize = 12.sp)
 
     if (pointBuy) {
-        Row(
-            Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(12.dp)).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Pontos gastos", color = Muted, modifier = Modifier.weight(1f))
+        if (rule.usesGroupBudgets) {
+            Column(
+                Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("ORÇAMENTO POR GRUPO", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                rule.groupBudgets.forEach { (group, groupMax) ->
+                    val spent = check.spentByGroup[group] ?: 0
+                    val rem = groupMax - spent
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(group, color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(
+                            "$spent / $groupMax pts (${if (rem >= 0) "restam $rem" else "excedeu ${-rem}"})",
+                            color = if (rem < 0) MaterialTheme.colorScheme.error else Accent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Pontos gastos", color = Muted, modifier = Modifier.weight(1f))
+                Text(
+                    "${check.spent} / ${check.budget}",
+                    color = if (check.remaining < 0) MaterialTheme.colorScheme.error else Accent,
+                    fontWeight = FontWeight.Bold, fontSize = 18.sp
+                )
+            }
             Text(
-                "${check.spent} / ${check.budget}",
-                color = if (check.remaining < 0) MaterialTheme.colorScheme.error else Accent,
-                fontWeight = FontWeight.Bold, fontSize = 18.sp
+                if (check.remaining >= 0) "Restam ${check.remaining} pontos. Valores de ${rule.minBase} a ${rule.maxBase} antes dos bônus."
+                else "Você passou do orçamento em ${-check.remaining} pontos.",
+                color = Muted, fontSize = 12.sp
             )
         }
-        Text(
-            if (check.remaining >= 0) "Restam ${check.remaining} pontos. Valores de ${rule.minBase} a ${rule.maxBase} antes dos bônus."
-            else "Você passou do orçamento em ${-check.remaining} pontos.",
-            color = Muted, fontSize = 12.sp
-        )
     }
 
     // Cabeçalho das colunas
@@ -98,38 +122,60 @@ internal fun CreationPanel(
         Text("Final", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.width(54.dp))
     }
 
-    profile.attributes.forEach { attr ->
-        val base = sheet.baseAttributes[attr.key] ?: rule.minBase
-        val bonus = sheet.attributeBonuses[attr.key] ?: 0
-        val total = sheet.attributes[attr.key] ?: base
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(attr.abbr, color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(40.dp))
-            Column(Modifier.weight(1.15f), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (pointBuy) {
-                    Stepper(
-                        text = base.toString(),
-                        minusEnabled = canStepBase(sheet, rule, keys, attr.key, -1),
-                        plusEnabled = canStepBase(sheet, rule, keys, attr.key, +1),
-                        onMinus = { onChange(stepBaseScore(sheet, rule, keys, attr.key, -1)) },
-                        onPlus = { onChange(stepBaseScore(sheet, rule, keys, attr.key, +1)) }
-                    )
-                    Text("custo ${rule.costOf(base) ?: "–"}", color = Muted, fontSize = 10.sp)
-                } else {
-                    NumberField("", base, { onChange(setBaseScore(sheet, rule, keys, attr.key, it)) }, Modifier.width(76.dp))
+    val groups = profile.attributes.groupBy { it.group.trim() }
+    val hasGroups = groups.keys.any { it.isNotEmpty() }
+
+    groups.forEach { (groupName, groupAttrs) ->
+        if (hasGroups) {
+            val gSpent = check.spentByGroup[groupName]
+            val gMax = check.budgetByGroup[groupName]
+            val header = if (pointBuy && gSpent != null && gMax != null) {
+                "${groupName.ifEmpty { "GERAL" }} • $gSpent/$gMax pts"
+            } else {
+                groupName.ifEmpty { "GERAL" }
+            }
+            Text(
+                header.uppercase(),
+                color = Accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+            )
+        }
+        groupAttrs.forEach { attr ->
+            val base = sheet.baseAttributes[attr.key] ?: rule.minBase
+            val bonus = sheet.attributeBonuses[attr.key] ?: 0
+            val total = sheet.attributes[attr.key] ?: base
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(attr.abbr, color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(40.dp))
+                Column(Modifier.weight(1.15f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (pointBuy) {
+                        Stepper(
+                            text = base.toString(),
+                            minusEnabled = canStepBase(sheet, rule, keys, attr.key, -1),
+                            plusEnabled = canStepBase(sheet, rule, keys, attr.key, +1),
+                            onMinus = { onChange(stepBaseScore(sheet, rule, keys, attr.key, -1)) },
+                            onPlus = { onChange(stepBaseScore(sheet, rule, keys, attr.key, +1)) }
+                        )
+                        Text("custo ${rule.costOf(base) ?: "–"}", color = Muted, fontSize = 10.sp)
+                    } else {
+                        NumberField("", base, { onChange(setBaseScore(sheet, rule, keys, attr.key, it)) }, Modifier.width(76.dp))
+                    }
                 }
-            }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Stepper(
-                    text = signed(bonus),
-                    minusEnabled = bonus > BONUS_MIN,
-                    plusEnabled = bonus < BONUS_MAX,
-                    onMinus = { onChange(setAttributeBonus(sheet, rule, keys, attr.key, bonus - 1)) },
-                    onPlus = { onChange(setAttributeBonus(sheet, rule, keys, attr.key, bonus + 1)) }
-                )
-            }
-            Column(Modifier.width(54.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(total.toString(), color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                if (attr.hasModifier) Text(signed(attr.modifierOf(total)), color = Accent, fontSize = 12.sp)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Stepper(
+                        text = signed(bonus),
+                        minusEnabled = bonus > BONUS_MIN,
+                        plusEnabled = bonus < BONUS_MAX,
+                        onMinus = { onChange(setAttributeBonus(sheet, rule, keys, attr.key, bonus - 1)) },
+                        onPlus = { onChange(setAttributeBonus(sheet, rule, keys, attr.key, bonus + 1)) }
+                    )
+                }
+                Column(Modifier.width(54.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(total.toString(), color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    if (attr.hasModifier) Text(signed(attr.modifierOf(total)), color = Accent, fontSize = 12.sp)
+                }
             }
         }
     }
@@ -140,10 +186,12 @@ internal fun CreationPanel(
 
     if (!check.valid) check.problems.forEach { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
 
-    Button(
-        onClick = { confirming = true }, enabled = check.valid,
-        colors = ButtonDefaults.buttonColors(containerColor = Brand), modifier = Modifier.fillMaxWidth()
-    ) { Text("Finalizar criação") }
+    if (showFinalizeButton) {
+        Button(
+            onClick = { confirming = true }, enabled = check.valid,
+            colors = ButtonDefaults.buttonColors(containerColor = Brand), modifier = Modifier.fillMaxWidth()
+        ) { Text("Finalizar criação") }
+    }
 
     if (confirming) {
         AlertDialog(

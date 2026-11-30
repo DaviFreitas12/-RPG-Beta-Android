@@ -137,6 +137,8 @@ object CampaignStore {
         .put("master", c.masterUserId).put("system", c.systemId)
         .put("invite", c.inviteCode.orEmpty()).put("archived", c.isArchived)
         .put("creation", c.creationMethod).put("hpMethod", c.hpMethod)
+        .also { o -> c.creationBudgetOverride?.let { o.put("creationBudgetOverride", it) } }
+        .also { o -> c.traitBudgetOverride?.let { o.put("traitBudgetOverride", it) } }
 
     private fun decode(o: JSONObject): Campaign = Campaign(
         id = o.getString("id"),
@@ -147,6 +149,8 @@ object CampaignStore {
         inviteCode = o.optString("invite").ifBlank { null },
         isArchived = o.optBoolean("archived", false),
         creationMethod = CreationMethod.normalize(o.optString("creation")),
-        hpMethod = HpMethod.normalize(o.optString("hpMethod"))
+        hpMethod = HpMethod.normalize(o.optString("hpMethod")),
+        creationBudgetOverride = if (o.has("creationBudgetOverride")) o.optInt("creationBudgetOverride") else null,
+        traitBudgetOverride = if (o.has("traitBudgetOverride")) o.optInt("traitBudgetOverride") else null
     )
 }

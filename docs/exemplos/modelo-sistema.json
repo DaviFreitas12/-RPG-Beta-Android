@@ -1,30 +1,56 @@
 {
   "id": "custom-system-example",
-  "name": "Meu sistema",
-  "description": "Sistema personalizado do mestre",
-  "version": 1,
+  "name": "Meu sistema categorizado",
+  "description": "Exemplo oficial v0.11.5 com grupos de atributos, orçamento por grupo, modo bloqueante de traços e fórmulas editáveis.",
   "attributes": [
-    { "key": "for", "label": "Força", "abbreviation": "FOR", "min": 0, "max": 30, "defaultValue": 10 },
-    { "key": "des", "label": "Destreza", "abbreviation": "DES", "min": 0, "max": 30, "defaultValue": 10 }
+    { "key": "for", "label": "Força", "abbr": "FOR", "default": 1, "min": 1, "max": 5, "hasModifier": false, "group": "Físicos" },
+    { "key": "des", "label": "Destreza", "abbr": "DES", "default": 1, "min": 1, "max": 5, "hasModifier": false, "group": "Físicos" },
+    { "key": "car", "label": "Carisma", "abbr": "CAR", "default": 1, "min": 1, "max": 5, "hasModifier": false, "group": "Sociais" },
+    { "key": "int", "label": "Inteligência", "abbr": "INT", "default": 1, "min": 1, "max": 5, "hasModifier": false, "group": "Mentais" }
   ],
   "resources": [
     { "key": "hp", "label": "Pontos de vida", "defaultMax": 10 },
-    { "key": "mana", "label": "Mana", "defaultMax": 0 }
+    { "key": "will", "label": "Força de vontade", "defaultMax": 5 }
   ],
   "skills": [
-    { "key": "athletics", "label": "Atletismo", "attributeKey": "for" }
+    { "name": "Atletismo", "attr": "for" },
+    { "name": "Persuasão", "attr": "car" },
+    { "name": "Investigação", "attr": "int" }
   ],
-  "dice": [4, 6, 8, 10, 12, 20, 100],
-  "formulas": {
-    "test": "1d20 + attribute + proficiency",
-    "initiative": "1d20 + des"
-  },
-  "customFields": [
-    { "key": "origin", "label": "Origem", "type": "text", "required": false }
-  ],
-  "ruleOptions": {
-    "initiativeEnabled": true,
-    "levelEnabled": true,
-    "armorClassEnabled": false
+  "usesLevels": false,
+  "usesArmorClass": false,
+  "usesSkills": true,
+  "usesAttacks": true,
+  "usesSpells": true,
+  "usesInventory": true,
+  "usesTraits": true,
+  "traitBudget": 5,
+  "strictTraitBudget": true,
+  "conceptLabel": "Arquétipo",
+  "originLabel": "Origem",
+  "testFormula": "1d10 + FOR",
+  "initiativeFormula": "1d10 + DES",
+  "attackFormula": "1d10 + FOR",
+  "damageFormula": "1d6 + FOR",
+  "dice": [6, 10],
+  "rollStyle": "pool",
+  "poolSides": 10,
+  "poolTarget": 6,
+  "creationSpec": {
+    "allowedMethods": ["POINT_BUY", "FREE"],
+    "defaultMethod": "POINT_BUY",
+    "minBase": 1,
+    "maxBase": 5,
+    "costPerStep": 1,
+    "finalCap": 5,
+    "groupBudgets": {
+      "Físicos": 3,
+      "Sociais": 2,
+      "Mentais": 2
+    },
+    "skillCount": 2,
+    "traitBudget": 5,
+    "strictTraitBudget": true,
+    "initialHpFormula": "5 + FOR"
   }
 }

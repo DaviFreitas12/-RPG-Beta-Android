@@ -14,7 +14,9 @@ data class AttributeDefinition(
     val minValue: Int? = null,
     val maxValue: Int? = null,
     val hasModifier: Boolean = false,
-    val modifierFormula: String? = null
+    val modifierFormula: String? = null,
+    /** Categoria ou bloco do atributo (ex.: "Físicos", "Sociais", "Mentais"). Vazio = sem grupo. */
+    val group: String = ""
 )
 
 data class ResourceDefinition(
@@ -74,18 +76,18 @@ object RuleSystemCatalog {
             dice = standardDice, usesArmorClass = true, isBuiltIn = true
         ),
         RuleSystemDefinition(
-            id = "vampire", name = "Vampiro", description = "Atributos, habilidades e trilhas de recursos configuráveis.",
+            id = "vampire", name = "Vampiro", description = "Atributos em blocos Físicos, Sociais e Mentais, habilidades e trilhas de recursos.",
             kind = RuleSystemKind.VAMPIRE,
             attributes = listOf(
-                AttributeDefinition("strength", "Força", "FOR"),
-                AttributeDefinition("dexterity", "Destreza", "DES"),
-                AttributeDefinition("stamina", "Vigor", "VIG"),
-                AttributeDefinition("charisma", "Carisma", "CAR"),
-                AttributeDefinition("manipulation", "Manipulação", "MAN"),
-                AttributeDefinition("composure", "Autocontrole", "AUT"),
-                AttributeDefinition("intelligence", "Inteligência", "INT"),
-                AttributeDefinition("wits", "Raciocínio", "RAC"),
-                AttributeDefinition("resolve", "Determinação", "DET")
+                AttributeDefinition("strength", "Força", "FOR", group = "Físicos"),
+                AttributeDefinition("dexterity", "Destreza", "DES", group = "Físicos"),
+                AttributeDefinition("stamina", "Vigor", "VIG", group = "Físicos"),
+                AttributeDefinition("charisma", "Carisma", "CAR", group = "Sociais"),
+                AttributeDefinition("manipulation", "Manipulação", "MAN", group = "Sociais"),
+                AttributeDefinition("composure", "Autocontrole", "AUT", group = "Sociais"),
+                AttributeDefinition("intelligence", "Inteligência", "INT", group = "Mentais"),
+                AttributeDefinition("wits", "Raciocínio", "RAC", group = "Mentais"),
+                AttributeDefinition("resolve", "Determinação", "DET", group = "Mentais")
             ),
             resources = listOf(ResourceDefinition("health", "Vitalidade", 5), ResourceDefinition("willpower", "Força de vontade", 5)),
             dice = listOf(DiceDefinition(10)), usesLevels = false, usesArmorClass = false, isBuiltIn = true
@@ -101,5 +103,4 @@ object RuleSystemCatalog {
             dice = standardDice, isBuiltIn = true
         )
     )
-
 }

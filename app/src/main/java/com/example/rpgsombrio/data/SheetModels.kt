@@ -103,6 +103,50 @@ data class TraitEntry(
 fun traitPointsSpent(traits: List<TraitEntry>): Int =
     traits.sumOf { if (it.isAdvantage) it.cost else -it.cost }
 
+/** Pontos restantes no orçamento de vantagens/desvantagens (positivo = disponível, negativo = estourado). */
+fun traitPointsRemaining(budget: Int, traits: List<TraitEntry>): Int =
+    budget - traitPointsSpent(traits)
+
+/** Resultado da conferência do orçamento de vantagens e desvantagens (v0.11.x). */
+data class TraitBudgetCheck(
+    val valid: Boolean,
+    val spent: Int,
+    val budget: Int,
+    val blocking: Boolean,
+    val message: String? = null
+) {
+    val remaining: Int get() = budget - spent
+}
+
+/** Verifica se o orçamento de traços está dentro do limite. */
+fun checkTraitBudget(budget: Int, traits: List<TraitEntry>, blocking: Boolean = true): TraitBudgetCheck {
+    val spent = traitPointsSpent(traits)
+    if (budget <= 0 || !blocking) {
+        return TraitBudgetCheck(valid = true, spent = spent, budget = budget, blocking = blocking)
+    }
+    val valid = spent <= budget
+    val msg = if (valid) null else "Orçamento de traços excedido: $spent de $budget pontos."
+    return TraitBudgetCheck(valid = valid, spent = spent, budget = budget, blocking = true, message = msg)
+}
+
+/**
+ * Modo bloqueante: determina se [candidate] pode ser adicionado à lista [currentTraits]
+ * sem violar o orçamento [budget]. Desvantagens devolvem pontos, portanto sempre podem ser adicionadas;
+ * vantagens são bloqueadas quando o custo líquido resultante ultrapassa [budget].
+ */
+fun canSelectTrait(
+    budget: Int,
+    currentTraits: List<TraitEntry>,
+    candidate: TraitEntry,
+    blocking: Boolean = true
+): Boolean {
+    if (budget <= 0 || !blocking) return true
+    if (currentTraits.any { it.id == candidate.id }) return false
+    if (!candidate.isAdvantage) return true
+    val nextSpent = traitPointsSpent(currentTraits) + candidate.cost
+    return nextSpent <= budget
+}
+
 /** Texto do custo: vantagens custam pontos; desvantagens devolvem pontos. */
 fun traitCostLabel(trait: TraitEntry): String = when {
     trait.cost == 0 -> "Sem custo"
@@ -266,8 +310,13 @@ data class CharacterSheet(
     val hitDie: Int = 0,
     /** Aumentos de atributo extras concedidos pelo mestre (0.10.5), além dos níveis 4, 8, 12, 16 e 19. Ver [AsiGrant]. */
     val asiGrants: List<AsiGrant> = emptyList(),
-    /** Quem criou/possui a ficha (0.10.5). Vazio = criada antes da 0.10.5: vale como do aparelho que a tem. Define o que o jogador vê. */
-    val ownerUserId: String = ""
+    /** Quem criou/possui a ficha. Vazio = vale como do aparelho que a tem. Define o que o jogador vê. */
+    val ownerUserId: String = "",
+    /** Rascunho do assistente de criação em passos (Etapa 4 — 0.11.3). */
+    val wizardStep: Int = 0,
+    val conceptOptionId: String = "",
+    val originOptionId: String = "",
+    val backgroundOptionId: String = ""
 )
 
 /** Papéis aceitos em [CharacterSheet.role]. Valores gravados em minúsculas; qualquer outro texto vale como jogador. */
@@ -339,7 +388,9 @@ data class SheetAttr(
     val min: Int? = null,
     val max: Int? = null,
     val modBase: Int = 10,
-    val modDivisor: Int = 2
+    val modDivisor: Int = 2,
+    /** Categoria ou bloco do atributo (ex.: "Físicos", "Sociais", "Mentais"). Vazio = sem grupo. */
+    val group: String = ""
 ) {
     /** Modificador configurável por sistema: piso((valor − base) / divisor). */
     fun modifierOf(value: Int): Int = Math.floorDiv(value - modBase, modDivisor.coerceAtLeast(1))
@@ -377,17 +428,22 @@ data class SystemProfile(
     val usesInventory: Boolean = true,
     val usesTraits: Boolean = true,
     val traitBudget: Int = 0,
+    val strictTraitBudget: Boolean = true,
     /** Fórmula padrão de teste do sistema (ex.: "1d20 + FOR + PROF"). Vazio = o Motor deduz uma. */
     val testFormula: String = "",
     /** Fórmula de iniciativa do sistema. Vazio = o Motor deduz uma a partir dos atributos. */
     val initiativeFormula: String = "",
+    val attackFormula: String = "",
+    val damageFormula: String = "",
     /** [ROLL_SUM] (soma de dados) ou [ROLL_POOL] (reserva de dados contando sucessos). */
     val rollStyle: String = ROLL_SUM,
     val poolSides: Int = 10,
     /** Em reservas de dados, cada dado com valor >= [poolTarget] é um sucesso. */
     val poolTarget: Int = 6,
     /** Dados oferecidos nos atalhos de rolagem do Motor. */
-    val dice: List<Int> = ALL_DICE_SIDES
+    val dice: List<Int> = ALL_DICE_SIDES,
+    /** Especificação declarativa de criação do sistema (Etapa 1). */
+    val creationSpec: CreationSpec = CreationSpec()
 ) {
     val isPool: Boolean get() = rollStyle == ROLL_POOL
     val usesProficiency: Boolean get() = attributes.any { it.hasModifier }
@@ -439,22 +495,30 @@ object SystemProfiles {
             RuleSystemKind.CUSTOM, RuleSystemKind.GENERIC -> custom(prefs, def)
             RuleSystemKind.VAMPIRE -> SystemProfile(
                 id = def.id, name = def.name,
-                attributes = def.attributes.map { SheetAttr(it.key, it.label, it.abbreviation, 1, false) },
+                attributes = def.attributes.map { SheetAttr(it.key, it.label, it.abbreviation, 1, false, group = it.group) },
                 resources = def.resources.map { SheetResource(it.key, it.label, it.defaultMaximum) },
                 skillTemplates = vampireSkills,
                 usesLevels = false, usesArmorClass = false, usesSkills = true, autoProficiency = false,
                 conceptLabel = "Clã", originLabel = "Conceito",
                 initiativeFormula = "1d10 + DES + RAC",
-                rollStyle = ROLL_POOL, poolSides = 10, poolTarget = 6, dice = listOf(10)
+                rollStyle = ROLL_POOL, poolSides = 10, poolTarget = 6, dice = listOf(10),
+                creationSpec = CreationSpec(defaultMethod = CreationMethod.FREE)
             )
             else -> SystemProfile(
                 id = def.id, name = def.name,
-                attributes = def.attributes.map { SheetAttr(it.key, it.label, it.abbreviation, it.defaultValue, it.hasModifier) },
+                attributes = def.attributes.map { SheetAttr(it.key, it.label, it.abbreviation, it.defaultValue, it.hasModifier, group = it.group) },
                 resources = def.resources.map { SheetResource(it.key, it.label, it.defaultMaximum) },
                 skillTemplates = dndSkills,
                 usesLevels = true, usesArmorClass = true, usesSkills = true, autoProficiency = true,
                 conceptLabel = "Classe", originLabel = "Raça / origem",
-                testFormula = "1d20 + FOR + PROF", initiativeFormula = "1d20 + DES"
+                testFormula = "1d20 + FOR + PROF", initiativeFormula = "1d20 + DES",
+                creationSpec = CreationSpec(
+                    allowedMethods = CreationMethod.all,
+                    defaultMethod = CreationMethod.POINT_BUY,
+                    budget = 27, minBase = 8, maxBase = 15, costs = DND_POINT_COSTS,
+                    array = DND_STANDARD_ARRAY, rollFormula = "4d6", rollMin = 3, rollMax = 18, finalCap = 20,
+                    initialHpFormula = "DADO_VIDA + CON"
+                )
             )
         }
     }
@@ -571,6 +635,8 @@ private fun CharacterSheet.toJson(): JSONObject = JSONObject()
     .put("creation", creation)
     .put("baseAttributes", intMapToJson(baseAttributes)).put("attributeBonuses", intMapToJson(attributeBonuses))
     .put("hitDie", hitDie).put("ownerUserId", ownerUserId)
+    .put("wizardStep", wizardStep).put("conceptOptionId", conceptOptionId)
+    .put("originOptionId", originOptionId).put("backgroundOptionId", backgroundOptionId)
     .put("asiGrants", JSONArray().also { a ->
         asiGrants.forEach {
             a.put(JSONObject().put("id", it.id).put("points", it.points).put("reason", it.reason)
@@ -629,6 +695,10 @@ private fun decodeCharacter(o: JSONObject): CharacterSheet = CharacterSheet(
     attributeBonuses = jsonToIntMap(o.optJSONObject("attributeBonuses")),
     hitDie = o.optInt("hitDie"),
     ownerUserId = o.optString("ownerUserId"),
+    wizardStep = o.optInt("wizardStep", 0),
+    conceptOptionId = o.optString("conceptOptionId"),
+    originOptionId = o.optString("originOptionId"),
+    backgroundOptionId = o.optString("backgroundOptionId"),
     asiGrants = o.optJSONArray("asiGrants").objects().map {
         AsiGrant(
             id = it.optString("id"), points = it.optInt("points"), reason = it.optString("reason"),
@@ -829,15 +899,13 @@ object SheetStore {
 
     fun loadCharacters(prefs: SharedPreferences): List<CharacterSheet> =
         load(prefs, CHARACTERS, "records_characters", ::decodeCharacter,
-            migrate = { o ->
-                CharacterSheet(
-                    id = o.optString("id").ifBlank { newId() }, name = o.optString("name"),
-                    systemId = activeSystemId(prefs), concept = o.optString("category"),
-                    imageUri = o.optString("imageUri"),
-                    notes = listOf(o.optString("detail"), o.optString("notes")).filter { it.isNotBlank() }.joinToString("\n")
-                )
-            },
-            defaults = { demoCharacters(prefs) })
+            migrate = { decodeCharacter(it) },
+            defaults = { emptyList() })
+
+    /** Apaga todas as fichas existentes no aparelho (sem migração legada — v0.11.x). */
+    fun clearCharacters(prefs: SharedPreferences) {
+        prefs.edit().remove(CHARACTERS).remove("records_characters").apply()
+    }
 
     /**
      * Chamado depois de gravar as fichas (0.10.8): é por aqui que o app do jogador percebe que a ficha mudou e a manda ao

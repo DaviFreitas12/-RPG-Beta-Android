@@ -9,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
-import com.example.rpgsombrio.ui.avatar.CharacterStudioScreen
 import com.example.rpgsombrio.ui.bestiary.BestiaryScreen
 import com.example.rpgsombrio.ui.campaign.CampaignScreen
 import com.example.rpgsombrio.ui.characters.CharacterSheetsScreen
@@ -28,10 +27,11 @@ import com.example.rpgsombrio.ui.theme.Night
 import com.example.rpgsombrio.ui.theme.Panel
 import com.example.rpgsombrio.ui.theme.RpgTheme
 import com.example.rpgsombrio.ui.traits.TraitsScreen
+import com.example.rpgsombrio.ui.options.CreationOptionsScreen
 
-private val LIBRARY_PAGES = listOf("Bestiário", "Grimório", "Itens", "Traços")
+private val LIBRARY_PAGES = listOf("Bestiário", "Grimório", "Itens", "Traços", "Opções")
 private val CAMPAIGN_PAGES = listOf("Sistemas")
-private val HOME_PAGES = listOf("Configurações", "Studio")
+private val HOME_PAGES = listOf("Configurações")
 
 @Composable
 internal fun RpgApp() {
@@ -75,7 +75,6 @@ internal fun RpgApp() {
                 "Início" -> HomeScreen(Modifier.padding(padding), onNavigate = { selected = it })
                 "Campanha" -> CampaignScreen(Modifier.padding(padding), onNavigate = { selected = it })
                 "Configurações" -> SettingsScreen(Modifier.padding(padding))
-                "Studio" -> CharacterStudioScreen(Modifier.padding(padding))
                 "Personagens" -> CharacterSheetsScreen(Modifier.padding(padding))
                 "Sistemas" -> SystemsScreen(Modifier.padding(padding))
                 "Motor" -> RpgEngineScreen(Modifier.padding(padding))
@@ -83,6 +82,7 @@ internal fun RpgApp() {
                 "Bestiário" -> MasterOnlyGate(Modifier.padding(padding), "Bestiário") { BestiaryScreen(Modifier.padding(padding)) }
                 "Grimório" -> SpellbookScreen(Modifier.padding(padding))
                 "Traços" -> TraitsScreen(Modifier.padding(padding))
+                "Opções" -> CreationOptionsScreen(Modifier.padding(padding))
                 else -> ItemsScreen(Modifier.padding(padding))
             }
         }

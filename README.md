@@ -2,7 +2,7 @@
 
 Aplicativo Android de RPG de mesa **para qualquer sistema e qualquer estilo de jogo** (fantasia, terror, ficção científica, investigação...), feito em Kotlin e Jetpack Compose. Funciona 100% offline, com modo claro e escuro.
 
-**Versão:** 0.10.14 (beta) · **Application ID:** `com.example.rpgsombrio` · **minSdk:** 26 · **targetSdk:** 35
+**Versão:** 0.11.5 (beta) · **Application ID:** `com.example.rpgsombrio` · **minSdk:** 26 · **targetSdk:** 35
 
 ## Funcionalidades
 
@@ -17,7 +17,7 @@ Aplicativo Android de RPG de mesa **para qualquer sistema e qualquer estilo de j
 - **Mesa em rede** — o mestre abre a mesa (endereço + código de 4 dígitos) e os jogadores entram pelos celulares na mesma rede Wi-Fi (ou na zona Wi-Fi do mestre). Eles veem a ordem de iniciativa, "É a sua vez!" e o PV do próprio personagem; das criaturas, só o estado (Ferido, Quase morto...). Cada jogador tem senha pessoal (o app cuida dela), a mesa segue conectada com o app em segundo plano (aviso "Mesa conectada") e o jogador entra na campanha com o mesmo código. Sem internet, sem conta.
 - **Arena de combate** — versão animada, em que o app rola os dados (desligue o Modo mesa para usá-la).
 - **Visual neutro e colorido** — modo claro e escuro; cada tipo de conteúdo tem a sua cor.
-- **Criador de aparência legado** — avatar em pixel art gerado por código; a substituição pelo Character Studio ilustrado está em desenvolvimento.
+- **Criador de aparência legado** — avatar em pixel art gerado por código.
 
 Os dados ficam no aparelho (SharedPreferences/JSON).
 
@@ -33,7 +33,6 @@ app/src/main/java/com/example/rpgsombrio/
 │   ├── Saves.kt             salvaguardas
 │   └── Death.kt             morte e estabilização
 ├── data/                  Modelos e persistência local
-│   └── studio/              modelos de projetos e assets do Studio
 │   ├── RpgModels.kt · SheetModels.kt · SystemModels.kt
 │   └── UserSystems.kt · CombatStore.kt
 └── ui/                    Interface (Jetpack Compose)
@@ -44,7 +43,7 @@ app/src/main/java/com/example/rpgsombrio/
     ├── library/ · settings/ biblioteca e configurações
     ├── characters/ · bestiary/ · spellbook/ · items/ · traits/ · systems/
     ├── combat/              motor, arena de batalha e painel de salvaguardas
-    └── avatar/              criador legado e Character Studio em evolução
+    └── avatar/              criador de aparência (avatar em pixel art)
 
 app/src/test/              Testes unitários do motor e dos modelos
 docs/                      Arquitetura, roadmap e exemplos

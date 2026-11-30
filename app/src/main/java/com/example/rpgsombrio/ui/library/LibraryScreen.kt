@@ -41,5 +41,6 @@ internal fun LibraryHubScreen(modifier: Modifier = Modifier, onNavigate: (String
         item { QuickCard(Icons.Default.MenuBook, "Grimório", "Magias, poderes e efeitos", Violet) { onNavigate("Grimório") } }
         item { QuickCard(Icons.Default.Inventory2, "Itens", "Armas, armaduras, consumíveis e tesouros", Amber) { onNavigate("Itens") } }
         item { QuickCard(Icons.Default.Star, "Vantagens e desvantagens", "Traços com custo em pontos, por sistema", Sky) { onNavigate("Traços") } }
+        item { QuickCard(Icons.Default.Badge, "Classes e origens", "Catálogo de classes, origens e antecedentes da criação", Accent) { onNavigate("Opções") } }
     }
 }

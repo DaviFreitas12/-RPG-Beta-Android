@@ -132,8 +132,19 @@ object ApprovalHub {
         // 0.10.11: segunda checagem das regras no aparelho do mestre. Só avisa; quem decide é o mestre. As concessões de atributo
         // valem as do mestre (a ficha do jogador só traz o progresso), como na hora de aprovar.
         val checked = candidate.copy(asiGrants = if (old != null) mergeAsiGrants(old.asiGrants, candidate.asiGrants) else emptyList())
-        val creationMethod = CampaignStore.load(prefs).firstOrNull { it.id == campaignId }?.creationMethod.orEmpty()
-        val warnings = ruleWarnings(old, checked, creationMethod, labels.attribute)
+        val camp = CampaignStore.load(prefs).firstOrNull { it.id == campaignId }
+        val sysProfile = SystemProfiles.resolve(prefs, (old ?: candidate).systemId)
+        val allKnownTraits = libTraits + freshTraits.map { it.entry }
+        val warnings = ruleWarnings(
+            old = old,
+            sheet = checked,
+            creationMethod = camp?.creationMethod.orEmpty(),
+            attributeLabel = labels.attribute,
+            profile = sysProfile,
+            budgetOverride = camp?.creationBudgetOverride,
+            traitBudgetOverride = camp?.traitBudgetOverride,
+            traits = allKnownTraits
+        )
         // Uma ficha que passaria direto mas fere uma regra (ex.: valores de criação mexidos) vira pedido, só com o aviso.
         val sheetChanges = withWarnings(approvalChanges(old, candidate, labels), warnings)
         // Uma linha por item/magia novo (e o aviso de nome repetido), logo depois do relatório da ficha.

@@ -57,6 +57,8 @@ import com.example.rpgsombrio.ui.characters.GrantAsiDialog
 import com.example.rpgsombrio.data.canChangeCampaignSystem
 import com.example.rpgsombrio.data.systemDisplayName
 import com.example.rpgsombrio.data.systemOptions
+import com.example.rpgsombrio.data.SystemProfiles
+import com.example.rpgsombrio.ui.components.NumberField
 import com.example.rpgsombrio.ui.components.InfoPill
 import com.example.rpgsombrio.ui.theme.Accent
 import com.example.rpgsombrio.ui.theme.Brand
@@ -378,14 +380,15 @@ private fun CampaignDetail(
             }
         }
         item {
-            val methods = availableCreationMethods(campaign.systemId)
-            val current = effectiveCreationMethod(campaign.systemId, campaign.creationMethod)
+            val sysProfile = remember(campaign.systemId) { SystemProfiles.resolve(prefs, campaign.systemId) }
+            val methods = availableCreationMethods(sysProfile)
+            val current = effectiveCreationMethod(sysProfile, campaign.creationMethod)
             DetailCard("CRIAÇÃO DE PERSONAGEM") {
-                Text("Como os jogadores definem os atributos ao criar um personagem nesta campanha.", color = Muted, fontSize = 13.sp)
+                Text("Como os jogadores definem os atributos e pontos ao criar um personagem nesta campanha.", color = Muted, fontSize = 13.sp)
                 if (methods.size <= 1) {
                     Text(CreationMethod.label(current), color = Ink, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${systemDisplayName(prefs, campaign.systemId)} ainda não tem regra de criação própria: os atributos ficam livres.",
+                        "${systemDisplayName(prefs, campaign.systemId)} usa criação livre.",
                         color = Muted, fontSize = 12.sp
                     )
                 } else if (isMaster) {
@@ -400,6 +403,22 @@ private fun CampaignDetail(
                                 Text(CreationMethod.hint(method), color = Muted, fontSize = 12.sp)
                             }
                         }
+                    }
+                    if (current == CreationMethod.POINT_BUY && sysProfile.creationSpec.groupBudgets.isEmpty()) {
+                        val defaultPts = sysProfile.creationSpec.budget
+                        NumberField(
+                            "Orçamento de atributos na campanha (0 = padrão $defaultPts)",
+                            campaign.creationBudgetOverride ?: 0,
+                            { v -> onUpdate(campaign.copy(creationBudgetOverride = if (v <= 0) null else v)) }
+                        )
+                    }
+                    if (sysProfile.usesTraits) {
+                        val defaultTraits = sysProfile.traitBudget
+                        NumberField(
+                            "Orçamento de traços na campanha (0 = padrão $defaultTraits)",
+                            campaign.traitBudgetOverride ?: 0,
+                            { v -> onUpdate(campaign.copy(traitBudgetOverride = if (v <= 0) null else v)) }
+                        )
                     }
                     Text(
                         "Vale para as fichas em criação. Fichas já finalizadas continuam como estão; no método Livre os atributos destravam.",

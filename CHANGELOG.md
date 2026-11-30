@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.19 — Visual dark fantasy
+Veja `MUDANCAS-0.10.19.md`. versionCode 49. Só muda `ui/theme/Theme.kt` e as cores da janela; nenhuma tela foi alterada.
+- **Paleta nova**: escuro = breu quente, ouro envelhecido e pergaminho; claro = pergaminho com bronze e carmesim. O vermelho segue reservado para dano e perigo.
+- **Fonte serifada** (a do sistema) em todo o app, **cantos mais secos** (4 a 16 dp) e contornos com toque de ouro.
+- **O app abre no escuro por padrão** (quem já escolheu Claro/Sistema em Configurações mantém a escolha).
+- Não compilado nem visto no aparelho: rode o build no GitHub.
+
+## 0.10.18 — Character Studio removido
+Veja `MUDANCAS-0.10.18.md`. versionCode 48.
+- **O Character Studio foi apagado**: tela, botão na Início, modelos, catálogo de artes PNG e testes (`StudioModelsTest`). Ele não estava ligado à ficha, à arena nem à mesa.
+- **O avatar da ficha continua igual** (seção Aparência, `PixelAvatar.kt`, `Appearance.kt`).
+- Projetos antigos do Studio ficam esquecidos no `SharedPreferences` `rpg_character_studio` (inofensivos; somem ao desinstalar). Nenhuma ficha é afetada.
+- Não compilado: rode o build no GitHub.
+
 ## 0.10.17 — A foto da ficha chega ao mestre
 Parte C (a última) do item difícil 5. Veja `MUDANCAS-0.10.17.md`. versionCode 47.
 - **O mestre vê o retrato do jogador** na lista de membros da campanha e no combate (que já usava o retrato da ficha quando existe).

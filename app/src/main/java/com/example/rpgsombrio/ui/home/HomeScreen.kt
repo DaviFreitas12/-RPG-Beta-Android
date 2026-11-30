@@ -96,9 +96,6 @@ internal fun HomeScreen(modifier: Modifier = Modifier, onNavigate: (String) -> U
         OutlinedButton(onClick = { onNavigate("Motor") }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
             Text("Abrir a mesa (combate e dados)")
         }
-        TextButton(onClick = { onNavigate("Studio") }, modifier = Modifier.fillMaxWidth()) {
-            Text("Character Studio", color = Muted)
-        }
         Spacer(Modifier.height(12.dp))
     }
 }

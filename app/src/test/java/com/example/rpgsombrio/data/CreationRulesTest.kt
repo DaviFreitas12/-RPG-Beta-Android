@@ -386,4 +386,88 @@ class CreationRulesTest {
         val check = checkCreation(point, s.baseAttributes, keys, mapOf("strength" to "FOR"))
         assertTrue(check.problems.first().startsWith("FOR:"))
     }
+
+    @Test
+    fun orcamentoPorGrupoIsolaGastosPorCategoriaDeAtributos() {
+        val groupKeys = listOf("for", "des", "car", "man", "int", "rac")
+        val rule = linearPointBuyRule(
+            budget = 0,
+            minBase = 1,
+            maxBase = 5,
+            costPerStep = 1,
+            finalCap = 5,
+            groupBudgets = mapOf("Físicos" to 4, "Sociais" to 3, "Mentais" to 2),
+            attributeGroups = mapOf(
+                "for" to "Físicos", "des" to "Físicos",
+                "car" to "Sociais", "man" to "Sociais",
+                "int" to "Mentais", "rac" to "Mentais"
+            )
+        )
+        assertTrue(rule.usesGroupBudgets)
+        assertEquals(9, rule.totalBudget())
+
+        var s = startCreation(CharacterSheet(id = "v1"), rule, groupKeys)
+        repeat(4) { s = stepBaseScore(s, rule, groupKeys, "for", +1) }
+        assertEquals(5, s.attributes["for"])
+        assertFalse(canStepBase(s, rule, groupKeys, "des", +1))
+        assertTrue(canStepBase(s, rule, groupKeys, "car", +1))
+        repeat(3) { s = stepBaseScore(s, rule, groupKeys, "car", +1) }
+        assertFalse(canStepBase(s, rule, groupKeys, "man", +1))
+
+        val check = checkCreation(rule, s.baseAttributes, groupKeys)
+        assertTrue(check.valid)
+        assertEquals(7, check.spent)
+        assertEquals(4, check.spentByGroup["Físicos"])
+        assertEquals(3, check.spentByGroup["Sociais"])
+        assertEquals(0, check.spentByGroup["Mentais"])
+        assertEquals(2, check.remainingForGroup("Mentais"))
+        assertNotNull(finalizeCreation(s, rule, groupKeys))
+    }
+
+    @Test
+    fun modoBloqueanteDeVantagensEDesvantagensRespeitaOrcamento() {
+        val v1 = TraitEntry(id = "t1", name = "Visão Noturna", kind = TraitKind.ADVANTAGE, cost = 3)
+        val v2 = TraitEntry(id = "t2", name = "Reflexos Rápidos", kind = TraitKind.ADVANTAGE, cost = 4)
+        val d1 = TraitEntry(id = "t3", name = "Código de Honra", kind = TraitKind.DISADVANTAGE, cost = 2)
+
+        assertTrue(canSelectTrait(budget = 5, currentTraits = emptyList(), candidate = v1, blocking = true))
+        val comV1 = listOf(v1)
+        assertFalse(canSelectTrait(budget = 5, currentTraits = comV1, candidate = v2, blocking = true))
+        assertTrue(canSelectTrait(budget = 5, currentTraits = comV1, candidate = v2, blocking = false))
+
+        assertTrue(canSelectTrait(budget = 5, currentTraits = comV1, candidate = d1, blocking = true))
+        val comV1eD1 = listOf(v1, d1)
+        assertTrue(canSelectTrait(budget = 5, currentTraits = comV1eD1, candidate = v2, blocking = true))
+        assertTrue(checkTraitBudget(5, listOf(v1, d1, v2), blocking = true).valid)
+        assertFalse(checkTraitBudget(5, listOf(v1, v2), blocking = true).valid)
+    }
+
+    @Test
+    fun limiteDePericiasEFormulaDePvInicialFuncionam() {
+        val profile = SystemProfile(
+            id = "sys-test",
+            name = "Teste",
+            attributes = listOf(SheetAttr("con", "Constituição", "CON", 14, true)),
+            resources = listOf(SheetResource("hp", "PV", 10)),
+            skillTemplates = emptyList(),
+            usesLevels = true,
+            usesArmorClass = true,
+            usesSkills = true,
+            autoProficiency = true,
+            conceptLabel = "Classe",
+            originLabel = "Raça",
+            creationSpec = CreationSpec(
+                allowedMethods = CreationMethod.all,
+                defaultMethod = CreationMethod.POINT_BUY,
+                skillCount = 2,
+                initialHpFormula = "DADO_VIDA + CON"
+            )
+        )
+        val rule = creationRuleFor(profile)
+        assertNull(checkCreationSkills(rule, 2))
+        assertNotNull(checkCreationSkills(rule, 3))
+
+        val s = CharacterSheet(id = "s9", systemId = "sys-test", hitDie = 10, attributes = mapOf("con" to 14))
+        assertEquals(12, calculateInitialHp(s, profile, rule.initialHpFormula))
+    }
 }

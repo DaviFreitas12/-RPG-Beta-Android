@@ -315,34 +315,47 @@ internal fun AttributeGrid(
         EmptyHint("Este sistema ainda não tem atributos. Defina-os em Campanha > Sistemas.")
         return
     }
-    profile.attributes.chunked(3).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { attr ->
-                val value = values[attr.key] ?: attr.default
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (locked) {
-                        // Ficha finalizada (0.10.3): o valor aparece, mas não dá para editar.
-                        Column(
-                            Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(10.dp)).padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(attr.abbr, color = Muted, fontSize = 12.sp)
-                            Text(value.toString(), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    val groups = profile.attributes.groupBy { it.group.trim() }
+    val hasGroups = groups.keys.any { it.isNotEmpty() }
+    groups.forEach { (groupName, attrs) ->
+        if (hasGroups) {
+            Text(
+                groupName.ifEmpty { "GERAL" }.uppercase(),
+                color = Accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        attrs.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { attr ->
+                    val value = values[attr.key] ?: attr.default
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (locked) {
+                            Column(
+                                Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(10.dp)).padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(attr.abbr, color = Muted, fontSize = 12.sp)
+                                Text(value.toString(), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            NumberField(attr.abbr, value, { onChange(attr.key, attr.clamp(it)) }, Modifier.fillMaxWidth())
                         }
-                    } else {
-                        NumberField(attr.abbr, value, { onChange(attr.key, attr.clamp(it)) }, Modifier.fillMaxWidth())
-                    }
-                    if (attr.hasModifier) {
-                        Text(signed(attr.modifierOf(value)), color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    }
-                    if (onRoll != null) {
-                        IconButton(onClick = { onRoll(attr) }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.Casino, "Rolar ${attr.abbr}", tint = Accent, modifier = Modifier.size(20.dp))
+                        if (attr.hasModifier) {
+                            Text(signed(attr.modifierOf(value)), color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                        if (onRoll != null) {
+                            IconButton(onClick = { onRoll(attr) }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Default.Casino, "Rolar ${attr.abbr}", tint = Accent, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

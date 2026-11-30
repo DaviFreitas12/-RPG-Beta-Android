@@ -76,10 +76,14 @@ data class Campaign(
     val systemId: String = "dnd5e",
     val inviteCode: String? = null,
     val isArchived: Boolean = false,
-    /** Método de criação de atributos escolhido pelo mestre (0.10.3). "" = padrão do sistema. Ver [CreationMethod]. */
+    /** Método de criação de atributos escolhido pelo mestre. "" = padrão do sistema. Ver [CreationMethod]. */
     val creationMethod: String = "",
-    /** Como a vida é ganha no level up (0.10.4). "" = média fixa. Ver [HpMethod]. */
-    val hpMethod: String = ""
+    /** Como a vida é ganha no level up. "" = média fixa. Ver [HpMethod]. */
+    val hpMethod: String = "",
+    /** Ajuste opcional de orçamento de atributos na campanha (regra da casa — Etapa 5). null = padrão do sistema. */
+    val creationBudgetOverride: Int? = null,
+    /** Ajuste opcional de orçamento de traços na campanha (regra da casa — Etapa 5). null = padrão do sistema. */
+    val traitBudgetOverride: Int? = null
 )
 
 data class CampaignMember(

@@ -123,6 +123,8 @@ import com.example.rpgsombrio.data.systemDisplayName
 import com.example.rpgsombrio.data.systemOptions
 import com.example.rpgsombrio.data.traitCostLabel
 import com.example.rpgsombrio.data.traitPointsSpent
+import com.example.rpgsombrio.data.canSelectTrait
+import com.example.rpgsombrio.data.checkTraitBudget
 import com.example.rpgsombrio.engine.AttackOption
 import com.example.rpgsombrio.engine.RollLine
 import com.example.rpgsombrio.engine.RpgEngine
@@ -323,9 +325,16 @@ internal fun CharacterSheetsScreen(modifier: Modifier = Modifier) {
                 val created = SheetStore.newCharacter(prefs, systemId, name)
                     .copy(concept = concept, origin = origin, campaignId = targetCampaign?.id.orEmpty(), ownerUserId = userId)
                 // 0.10.3: sistemas com regra de criação (D&D) abrem a calculadora; os demais seguem livres.
+                val sysProfile = SystemProfiles.resolve(prefs, systemId)
                 val sheet = startCreation(
-                    created, creationRuleFor(systemId, targetCampaign?.creationMethod.orEmpty()),
-                    SystemProfiles.resolve(prefs, systemId).attributes.map { it.key }
+                    created,
+                    creationRuleFor(
+                        sysProfile,
+                        targetCampaign?.creationMethod.orEmpty(),
+                        targetCampaign?.creationBudgetOverride,
+                        targetCampaign?.traitBudgetOverride
+                    ),
+                    sysProfile.attributes.map { it.key }
                 )
                 sheets.add(0, sheet); persist()
                 newSheetId = sheet.id
@@ -509,7 +518,7 @@ private fun CharacterEditor(
     // Regra de criação de atributos (0.10.3): vem do sistema e do método que o mestre escolheu na campanha.
     val ownCampaign = remember(sheet.campaignId) { CampaignStore.load(prefs).firstOrNull { it.id == sheet.campaignId } }
     val localUserId = remember { CampaignStore.localUserId(prefs) }
-    val creationRule = remember(sheet.systemId, ownCampaign?.creationMethod) { creationRuleFor(sheet.systemId, ownCampaign?.creationMethod.orEmpty()) }
+    val creationRule = remember(profile, ownCampaign?.creationMethod, ownCampaign?.creationBudgetOverride, ownCampaign?.traitBudgetOverride) { creationRuleFor(profile, ownCampaign?.creationMethod.orEmpty(), ownCampaign?.creationBudgetOverride, ownCampaign?.traitBudgetOverride) }
     // Poderes do mestre (0.10.5): só o mestre da campanha liga a edição livre, que ignora as travas desta ficha.
     val isCampaignMaster = canUseFreeEdit(ownCampaign, localUserId)
     var freeEditOn by rememberSaveable(sheet.id) { mutableStateOf(false) }
@@ -592,6 +601,18 @@ private fun CharacterEditor(
                     }
                 )
                 "Editar" -> {
+                    if (inCreation(sheet, creationRule)) {
+                        item {
+                            CreationWizard(
+                                sheet = sheet,
+                                profile = profile,
+                                rule = creationRule,
+                                prefs = prefs,
+                                onChange = onChange,
+                                onOpenFullAppearance = { savedTab = "Perfil" }
+                            )
+                        }
+                    }
                     item { ResourcesSection(sheet, profile, onChange) }
                     item {
                         val shownAttrs = profile.visibleAttributes(sheet)
@@ -641,7 +662,7 @@ private fun CharacterEditor(
                     if (profile.usesSkills) item {
                         SkillsSection(sheet, profile, onChange, onRoll = { skill -> log.push(rollSkillCheck(engine, sheet, profile, skill)) })
                     }
-                    if (profile.usesTraits) item { TraitsSection(sheet, profile, prefs, onChange) }
+                    if (profile.usesTraits) item { TraitsSection(sheet, profile.copy(traitBudget = creationRule.traitBudget, strictTraitBudget = creationRule.strictTraitBudget), prefs, onChange) }
                 }
                 "Combate" -> {
                     if (profile.usesAttacks) item {
@@ -1080,6 +1101,8 @@ private fun TraitsSection(sheet: CharacterSheet, profile: SystemProfile, prefs: 
     val spentOnAdvantages = linked.filter { it.isAdvantage }.sumOf { it.cost }
     val net = traitPointsSpent(linked)
     val budget = profile.traitBudget
+    val blocking = profile.strictTraitBudget
+    val budgetCheck = checkTraitBudget(budget, linked, blocking)
     val summary = "${linked.size} traços • " +
         if (budget > 0) "${budget - net} de $budget pts livres" else "saldo ${-net} pts"
 
@@ -1088,9 +1111,10 @@ private fun TraitsSection(sheet: CharacterSheet, profile: SystemProfile, prefs: 
             InfoPill("Gastos $spentOnAdvantages")
             InfoPill("Devolvidos $earned")
             if (budget > 0) InfoPill("Livres ${budget - net}")
+            if (budget > 0 && blocking) InfoPill("Bloqueante")
         }
-        if (budget > 0 && net > budget) {
-            Text("Os pontos gastos passam do orçamento do sistema ($budget).", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        if (!budgetCheck.valid) {
+            Text(budgetCheck.message ?: "Os pontos gastos passam do orçamento do sistema ($budget).", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
         if (visibleIds.isEmpty()) EmptyHint("Nenhuma vantagem ou desvantagem deste sistema. Cadastre no Acervo e vincule aqui.")
         visibleIds.forEach { id ->
@@ -1126,16 +1150,34 @@ private fun TraitsSection(sheet: CharacterSheet, profile: SystemProfile, prefs: 
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(available, key = { it.id }) { trait ->
                             val has = trait.id in sheet.traitIds
+                            val allowed = has || canSelectTrait(budget, linked, trait, blocking)
                             val toggle = {
-                                onChange(sheet.copy(traitIds = if (has) sheet.traitIds - trait.id else sheet.traitIds + trait.id))
+                                if (allowed) {
+                                    onChange(sheet.copy(traitIds = if (has) sheet.traitIds - trait.id else sheet.traitIds + trait.id))
+                                }
                             }
-                            Row(Modifier.fillMaxWidth().clickable { toggle() }, verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = has, onCheckedChange = { toggle() },
-                                    colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = Night))
+                            Row(
+                                Modifier.fillMaxWidth().clickable(enabled = allowed) { toggle() },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = has,
+                                    enabled = allowed,
+                                    onCheckedChange = { toggle() },
+                                    colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = Night)
+                                )
                                 Column {
-                                    Text(trait.name.ifBlank { "Sem nome" })
-                                    Text(listOf(if (trait.isAdvantage) "Vantagem" else "Desvantagem", traitCostLabel(trait))
-                                        .joinToString(" • "), fontSize = 12.sp)
+                                    Text(trait.name.ifBlank { "Sem nome" }, color = if (allowed) Ink else Muted)
+                                    val status = if (!allowed) "Orçamento insuficiente" else null
+                                    Text(
+                                        listOfNotNull(
+                                            if (trait.isAdvantage) "Vantagem" else "Desvantagem",
+                                            traitCostLabel(trait),
+                                            status
+                                        ).joinToString(" • "),
+                                        color = if (!allowed) MaterialTheme.colorScheme.error else Muted,
+                                        fontSize = 12.sp
+                                    )
                                 }
                             }
                         }
