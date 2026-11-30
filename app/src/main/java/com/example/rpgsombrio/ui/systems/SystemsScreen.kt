@@ -233,8 +233,7 @@ internal fun SystemsScreen(modifier: Modifier = Modifier) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Copie este JSON para compartilhar ou fazer backup do sistema:", color = Muted, fontSize = 13.sp)
-                    Text(json.take(900) + if (json.length > 900) "
-..." else "", color = Ink, fontSize = 11.sp)
+                    Text(json.take(900) + if (json.length > 900) "\n..." else "", color = Ink, fontSize = 11.sp)
                 }
             },
             confirmButton = {
@@ -476,7 +475,7 @@ private fun SystemEditor(
                     if (usesGroupBudgets && distinctGroups.isNotEmpty()) {
                         distinctGroups.forEach { grp ->
                             NumberField(
-                                "Pontos do grupo "$grp"",
+                                "Pontos do grupo \"$grp\"",
                                 spec.groupBudgets[grp] ?: 0,
                                 { pts -> updateSpec(spec.copy(groupBudgets = spec.groupBudgets + (grp to pts.coerceAtLeast(0)))) }
                             )
@@ -484,7 +483,7 @@ private fun SystemEditor(
                     } else {
                         NumberField("Orçamento total de pontos", spec.budget, { updateSpec(spec.copy(budget = it.coerceAtLeast(0))) })
                         if (distinctGroups.isEmpty()) {
-                            Text("Dica: preencha "Categoria / grupo" nos atributos para habilitar orçamento por grupo.", color = Muted, fontSize = 12.sp)
+                            Text("Dica: preencha \"Categoria / grupo\" nos atributos para habilitar orçamento por grupo.", color = Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -596,7 +595,7 @@ private fun SystemEditor(
                     }
                 }
                 AddRowButton("Adicionar perícia") { onChange(system.copy(skills = system.skills + UserSkill("Nova perícia"))) }
-                Text("Fichas já criadas recebem as perícias novas pelo botão "Adicionar perícias do sistema".", color = Muted, fontSize = 13.sp)
+                Text("Fichas já criadas recebem as perícias novas pelo botão \"Adicionar perícias do sistema\".", color = Muted, fontSize = 13.sp)
             }
         }
 

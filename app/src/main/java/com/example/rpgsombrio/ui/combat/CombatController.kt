@@ -336,6 +336,7 @@ object CombatController {
             is ClientMsg.JoinCampaign -> Unit // tratada na rede (TableHost); não chega aqui
             is ClientMsg.PushSheet -> Unit // idem
             is ClientMsg.Pull -> Unit // idem (0.10.8)
+            is ClientMsg.PushPhoto -> Unit // tratada na rede (TableHost)
             is ClientMsg.Adjust -> remoteCombatant(playerId)?.let { setHp(it, msg.delta) }
             is ClientMsg.SetInitiative -> remoteCombatant(playerId)?.let { setInitiative(it.id, msg.value) }
             is ClientMsg.EndTurn -> {
