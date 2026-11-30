@@ -1,11 +1,14 @@
 package com.example.rpgsombrio.ui.options
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +21,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -37,6 +39,7 @@ import com.example.rpgsombrio.data.CreationOptionKind
 import com.example.rpgsombrio.data.CreationOptionStore
 import com.example.rpgsombrio.data.SheetStore
 import com.example.rpgsombrio.data.SystemProfiles
+import com.example.rpgsombrio.data.fitsSystem
 import com.example.rpgsombrio.data.systemDisplayName
 import com.example.rpgsombrio.data.systemOptions
 import com.example.rpgsombrio.ui.components.ChipFilterRow
@@ -47,11 +50,9 @@ import com.example.rpgsombrio.ui.components.EmptyState
 import com.example.rpgsombrio.ui.components.InfoPill
 import com.example.rpgsombrio.ui.components.NumberField
 import com.example.rpgsombrio.ui.components.SystemFilterRow
-import com.example.rpgsombrio.ui.components.SystemPickerDialog
 import com.example.rpgsombrio.ui.components.TextInput
-import com.example.rpgsombrio.ui.components.fitsFilter
+import com.example.rpgsombrio.ui.components.ToggleRow
 import com.example.rpgsombrio.ui.components.listHeader
-import com.example.rpgsombrio.ui.components.signed
 import com.example.rpgsombrio.ui.components.validSystemFilter
 import com.example.rpgsombrio.ui.theme.Accent
 import com.example.rpgsombrio.ui.theme.Hairline
@@ -61,7 +62,7 @@ import com.example.rpgsombrio.ui.theme.Panel
 
 private const val FILTER_ALL = "Todos"
 private const val FILTER_CONCEPT = "Classes / Conceitos"
-private const val FILTER_ORIGIN = "Origens"
+private const val FILTER_ORIGIN = "Origens / Raças"
 private const val FILTER_BG = "Antecedentes"
 
 @Composable
@@ -95,7 +96,7 @@ internal fun CreationOptionsScreen(modifier: Modifier = Modifier) {
     } else {
         val sysFilter = validSystemFilter(sysOptions, systemFilter)
         val filtered = options
-            .filter { fitsFilter(it.systemId, sysFilter) }
+            .filter { sysFilter.isBlank() || it.fitsSystem(sysFilter) }
             .filter {
                 when (kindFilter) {
                     FILTER_CONCEPT -> it.kind == CreationOptionKind.CONCEPT
@@ -114,18 +115,24 @@ internal fun CreationOptionsScreen(modifier: Modifier = Modifier) {
         ) {
             listHeader(
                 "Catálogo de criação",
-                "Classes e origens",
-                "Opções que concedem bônus, perícias, PV e equipamentos na criação",
+                "Raças, classes e origens",
+                "Crie raças e classes e escolha em quais sistemas cada uma aparece",
                 query,
                 { query = it },
-                "Nova opção"
+                "Criar raça / classe"
             ) {
                 val targetSys = sysFilter.ifBlank { SheetStore.activeSystemId(prefs) }
+                val defaultKind = when (kindFilter) {
+                    FILTER_ORIGIN -> CreationOptionKind.ORIGIN
+                    FILTER_BG -> CreationOptionKind.BACKGROUND
+                    else -> CreationOptionKind.CONCEPT
+                }
                 val created = CreationOption(
                     id = CreationOptionStore.newId(),
                     systemId = targetSys,
-                    kind = CreationOptionKind.CONCEPT,
-                    name = "Nova opção"
+                    systemIds = listOf(targetSys),
+                    kind = defaultKind,
+                    name = ""
                 )
                 options.add(0, created); persist(); openId = created.id
             }
@@ -134,10 +141,16 @@ internal fun CreationOptionsScreen(modifier: Modifier = Modifier) {
                 ChipFilterRow(listOf(FILTER_ALL, FILTER_CONCEPT, FILTER_ORIGIN, FILTER_BG), kindFilter) { kindFilter = it }
             }
             if (filtered.isEmpty()) item {
-                EmptyState("opção", "Nenhuma opção encontrada", "Toque em Nova opção para cadastrar classes, origens ou antecedentes.")
+                EmptyState("opção", "Nenhuma raça ou classe neste sistema", "Toque em Criar raça / classe para adicionar opções exclusivas deste sistema.")
             }
             items(filtered, key = { it.id }) { opt ->
-                val profile = remember(opt.systemId) { SystemProfiles.resolve(prefs, opt.systemId.ifBlank { "dnd5e" }) }
+                val primarySid = opt.effectiveSystemIds().firstOrNull() ?: SheetStore.activeSystemId(prefs)
+                val profile = remember(primarySid) { SystemProfiles.resolve(prefs, primarySid) }
+                val sysLabel = if (opt.isAllSystems) {
+                    "Todos os sistemas"
+                } else {
+                    opt.effectiveSystemIds().joinToString(", ") { systemDisplayName(prefs, it) }
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { openId = opt.id },
                     colors = CardDefaults.cardColors(containerColor = Panel),
@@ -146,9 +159,9 @@ internal fun CreationOptionsScreen(modifier: Modifier = Modifier) {
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(opt.name.ifBlank { "Sem nome" }, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             InfoPill(CreationOptionKind.label(opt.kind, profile))
-                            InfoPill(if (opt.systemId.isBlank()) "Todos os sistemas" else systemDisplayName(prefs, opt.systemId))
+                            InfoPill(sysLabel)
                             if (opt.hitDie > 0) InfoPill("d${opt.hitDie}")
                         }
                         if (opt.description.isNotBlank()) Text(opt.description, color = Muted, fontSize = 13.sp, maxLines = 2)
@@ -168,49 +181,77 @@ internal fun CreationOptionsScreen(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CreationOptionEditor(
+internal fun CreationOptionEditor(
     modifier: Modifier,
     option: CreationOption,
-    prefs: android.content.SharedPreferences,
+    prefs: SharedPreferences,
     onChange: (CreationOption) -> Unit,
     onBack: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val profile = remember(option.systemId) { SystemProfiles.resolve(prefs, option.systemId.ifBlank { "dnd5e" }) }
-    var pickingSystem by remember { mutableStateOf(false) }
+    val sysOptions = remember { systemOptions(prefs) }
+    val primarySid = option.effectiveSystemIds().firstOrNull() ?: SheetStore.activeSystemId(prefs)
+    val profile = remember(primarySid) { SystemProfiles.resolve(prefs, primarySid) }
+    val allItems = remember { SheetStore.loadItems(prefs) }
+    val allSpells = remember { SheetStore.loadSpells(prefs) }
+    val allTraits = remember { SheetStore.loadTraits(prefs) }
 
     LazyColumn(
         modifier.fillMaxSize().padding(horizontal = 18.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { EditorTopBar("Opção • ${option.name.ifBlank { "sem nome" }}", onBack, onDelete) }
+        item { EditorTopBar("Criador • ${option.name.ifBlank { "Nova raça / classe" }}", onBack, onDelete) }
 
         item {
-            CollapsibleSection("BÁSICO", summary = option.name) {
-                TextInput("Nome", option.name, { onChange(option.copy(name = it)) })
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CollapsibleSection("IDENTIFICAÇÃO E TIPO", summary = option.name.ifBlank { "Defina nome e tipo" }) {
+                TextInput("Nome (ex.: Elfo, Guerreiro, Clã Ventrue…)", option.name, { onChange(option.copy(name = it)) })
+                Text("Categoria:", color = Muted, fontSize = 12.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     CreationOptionKind.all.forEach { k ->
                         FilterChip(
                             selected = option.kind == k,
                             onClick = { onChange(option.copy(kind = k)) },
-                            label = { Text(CreationOptionKind.label(k, profile), fontSize = 12.sp) }
+                            label = { Text(CreationOptionKind.label(k, profile), fontSize = 12.sp, maxLines = 1, softWrap = false) }
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Sistema", color = Muted, fontSize = 13.sp)
-                        Text(
-                            if (option.systemId.isBlank()) "Todos os sistemas" else systemDisplayName(prefs, option.systemId),
-                            color = Ink,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                TextInput("Descrição e habilidades", option.description, { onChange(option.copy(description = it)) }, singleLine = false, minLines = 3)
+            }
+        }
+
+        item {
+            val allowedIds = option.effectiveSystemIds()
+            val sysSummary = if (allowedIds.isEmpty()) "Todos os sistemas"
+            else allowedIds.joinToString(", ") { systemDisplayName(prefs, it) }
+            CollapsibleSection("SISTEMAS ONDE APARECE", summary = sysSummary) {
+                ToggleRow("Disponível em todos os sistemas", option.isAllSystems) { all ->
+                    if (all) {
+                        onChange(option.withSystems(emptyList()))
+                    } else {
+                        val active = SheetStore.activeSystemId(prefs)
+                        onChange(option.withSystems(listOf(active)))
                     }
-                    TextButton(onClick = { pickingSystem = true }) { Text("Alterar") }
                 }
-                TextInput("Descrição", option.description, { onChange(option.copy(description = it)) }, singleLine = false, minLines = 3)
+                if (!option.isAllSystems) {
+                    Text("Marque exatamente os sistemas onde esta opção deve aparecer na criação:", color = Muted, fontSize = 12.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        sysOptions.forEach { sys ->
+                            val selected = sys.id in allowedIds
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    val next = option.withSystemToggled(sys.id, !selected)
+                                    // Evita ficar com lista vazia sem querer (que significaria "Todos os sistemas")
+                                    if (next.effectiveSystemIds().isNotEmpty()) onChange(next)
+                                },
+                                label = { Text(sys.name, fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -237,13 +278,46 @@ private fun CreationOptionEditor(
         }
 
         item {
-            CollapsibleSection("VIDA, PERÍCIAS E PROFICIÊNCIAS", summary = "Dado de vida, perícias e idiomas", startExpanded = false) {
+            CollapsibleSection("VIDA, SALVAGUARDAS E PERÍCIAS", summary = "Dado de vida, perícias e idiomas", startExpanded = false) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumberField("Dado de vida (ex.: 8, 10)", option.hitDie, { onChange(option.copy(hitDie = it.coerceAtLeast(0))) }, Modifier.weight(1f))
                     NumberField("PV base fixo (opcional)", option.baseHp, { onChange(option.copy(baseHp = it.coerceAtLeast(0))) }, Modifier.weight(1f))
                 }
+                if (profile.usesProficiency && profile.attributes.isNotEmpty()) {
+                    Text("Salvaguardas proficientes:", color = Muted, fontSize = 12.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        profile.attributes.forEach { attr ->
+                            val hasSave = attr.key in option.saveKeys
+                            FilterChip(
+                                selected = hasSave,
+                                onClick = {
+                                    val next = if (hasSave) option.saveKeys - attr.key else option.saveKeys + attr.key
+                                    onChange(option.copy(saveKeys = next))
+                                },
+                                label = { Text(attr.abbr, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                }
+                if (profile.skillTemplates.isNotEmpty()) {
+                    Text("Perícias concedidas (toque para marcar):", color = Muted, fontSize = 12.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        profile.skillTemplates.forEach { sk ->
+                            val hasSkill = option.skillNames.any { it.equals(sk.name, ignoreCase = true) }
+                            FilterChip(
+                                selected = hasSkill,
+                                onClick = {
+                                    val next = if (hasSkill) option.skillNames.filterNot { it.equals(sk.name, ignoreCase = true) }
+                                    else option.skillNames + sk.name
+                                    onChange(option.copy(skillNames = next))
+                                },
+                                label = { Text(sk.name, fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
                 TextInput(
-                    "Perícias concedidas (separadas por vírgula)",
+                    "Outras perícias (separadas por vírgula)",
                     option.skillNames.joinToString(", "),
                     { raw -> onChange(option.copy(skillNames = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() })) }
                 )
@@ -251,17 +325,65 @@ private fun CreationOptionEditor(
                 TextInput("Proficiências (armaduras, armas, ferramentas)", option.proficiencies, { onChange(option.copy(proficiencies = it)) })
             }
         }
-    }
 
-    if (pickingSystem) {
-        SystemPickerDialog(
-            title = "Sistema da opção",
-            options = systemOptions(prefs),
-            currentId = option.systemId,
-            campaignId = SheetStore.activeSystemId(prefs),
-            allowAll = true,
-            onPick = { pickingSystem = false; onChange(option.copy(systemId = it)) },
-            onDismiss = { pickingSystem = false }
-        )
+        item {
+            val sysItems = allItems.filter { it.fitsSystem(primarySid) }
+            val sysSpells = allSpells.filter { it.fitsSystem(primarySid) }
+            val sysTraits = allTraits.filter { it.fitsSystem(primarySid) }
+            CollapsibleSection(
+                "ITENS, MAGIAS E TRAÇOS INICIAIS",
+                summary = "${option.itemIds.size} itens • ${option.spellIds.size} magias • ${option.traitIds.size} traços",
+                startExpanded = false
+            ) {
+                if (sysItems.isNotEmpty()) {
+                    Text("Equipamento inicial:", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        sysItems.forEach { item ->
+                            val has = item.id in option.itemIds
+                            FilterChip(
+                                selected = has,
+                                onClick = {
+                                    onChange(option.copy(itemIds = if (has) option.itemIds - item.id else option.itemIds + item.id))
+                                },
+                                label = { Text(item.name, fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
+                if (sysSpells.isNotEmpty()) {
+                    Text("Magias iniciais:", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        sysSpells.forEach { sp ->
+                            val has = sp.id in option.spellIds
+                            FilterChip(
+                                selected = has,
+                                onClick = {
+                                    onChange(option.copy(spellIds = if (has) option.spellIds - sp.id else option.spellIds + sp.id))
+                                },
+                                label = { Text(sp.name, fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
+                if (sysTraits.isNotEmpty()) {
+                    Text("Traços concedidos:", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        sysTraits.forEach { tr ->
+                            val has = tr.id in option.traitIds
+                            FilterChip(
+                                selected = has,
+                                onClick = {
+                                    onChange(option.copy(traitIds = if (has) option.traitIds - tr.id else option.traitIds + tr.id))
+                                },
+                                label = { Text(tr.name, fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
+                if (sysItems.isEmpty() && sysSpells.isEmpty() && sysTraits.isEmpty()) {
+                    Text("Cadastre itens, magias ou traços no Acervo para vinculá-los aqui.", color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
     }
 }

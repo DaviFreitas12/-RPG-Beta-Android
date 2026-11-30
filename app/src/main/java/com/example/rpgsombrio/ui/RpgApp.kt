@@ -58,7 +58,7 @@ internal fun RpgApp() {
                             selected = selected == route || (route == "Biblioteca" && selected in LIBRARY_PAGES) || (route == "Início" && selected in HOME_PAGES) || (route == "Campanha" && selected in CAMPAIGN_PAGES),
                             onClick = { selected = route },
                             icon = { Icon(icon, contentDescription = label) },
-                            label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                            label = { Text(label, fontSize = 10.sp, maxLines = 1, softWrap = false) },
                             alwaysShowLabel = true,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Accent, selectedTextColor = Accent,

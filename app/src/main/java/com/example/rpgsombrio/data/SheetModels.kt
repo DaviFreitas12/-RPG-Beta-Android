@@ -26,9 +26,9 @@ data class SkillEntry(
 
 /** Vale para o sistema [sid]? Registros sem sistema valem para todos. */
 fun SkillEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid
-fun ItemEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid
-fun SpellEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid
-fun TraitEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid
+fun ItemEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid || (systemId == "dnd5e" && sid == "dnd2024")
+fun SpellEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid || (systemId == "dnd5e" && sid == "dnd2024")
+fun TraitEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid || (systemId == "dnd5e" && sid == "dnd2024")
 
 data class AttackEntry(val name: String = "", val bonus: String = "", val damage: String = "")
 
@@ -462,9 +462,12 @@ fun buildNewCharacter(profile: SystemProfile, id: String, name: String): Charact
 fun SystemProfile.visibleAttributes(sheet: CharacterSheet): List<SheetAttr> =
     attributes.filter { it.key !in sheet.hiddenAttributes }
 
-/** Aba em que a ficha abre: o Perfil para ficha recém-criada ou sem nome; senão a Jogar (consulta de mesa). */
-fun initialSheetTab(startOnProfile: Boolean, name: String): String =
-    if (startOnProfile || name.isBlank()) "Perfil" else "Jogar"
+/** Aba em que a ficha abre: Editar quando está em criação (assistente), Perfil se sem nome, senão Jogar. */
+fun initialSheetTab(startOnProfile: Boolean, name: String, inCreation: Boolean = false): String = when {
+    inCreation -> "Editar"
+    startOnProfile || name.isBlank() -> "Perfil"
+    else -> "Jogar"
+}
 
 fun shortResourceLabel(resource: SheetResource): String = when (resource.key) {
     "hp" -> "PV"
@@ -1039,18 +1042,91 @@ object SheetStore {
 
     private fun demoItems(): List<ItemEntry> = listOf(
         ItemEntry(id = "demo-adaga", name = "Adaga", type = "Arma", weight = 0.5, value = "2 po",
-            damage = "1d4 perfurante", properties = "Acuidade, leve, arremesso",
-            description = "Lâmina curta e afiada. Item demonstrativo editável."),
+            damage = "1d4 perfurante", properties = "Acuidade, leve, arremesso", systemId = "dnd5e",
+            description = "Lâmina curta e afiada (SRD)."),
+        ItemEntry(id = "demo-espada-longa", name = "Espada longa", type = "Arma", weight = 1.5, value = "15 po",
+            damage = "1d8 cortante", properties = "Versátil (1d10)", systemId = "dnd5e",
+            description = "Espada marcial clássica de uma ou duas mãos (SRD)."),
+        ItemEntry(id = "demo-espada-curta", name = "Espada curta", type = "Arma", weight = 1.0, value = "10 po",
+            damage = "1d6 perfurante", properties = "Acuidade, leve", systemId = "dnd5e",
+            description = "Lâmina ágil ideal para combate rápido (SRD)."),
+        ItemEntry(id = "demo-machado-grande", name = "Machado grande", type = "Arma", weight = 3.5, value = "30 po",
+            damage = "1d12 cortante", properties = "Pesada, duas mãos", systemId = "dnd5e",
+            description = "Arma pesada de impacto devastador (SRD)."),
+        ItemEntry(id = "demo-arco-longo", name = "Arco longo", type = "Arma", weight = 1.0, value = "50 po",
+            damage = "1d8 perfurante", properties = "Munição (45/180 m), pesada, duas mãos", systemId = "dnd5e",
+            description = "Arco de longo alcance (SRD)."),
+        ItemEntry(id = "demo-bordao", name = "Bordão", type = "Arma", weight = 2.0, value = "2 pp",
+            damage = "1d6 contundente", properties = "Versátil (1d8)", systemId = "dnd5e",
+            description = "Cajado de madeira resistente (SRD)."),
+        ItemEntry(id = "demo-couro", name = "Armadura de couro", type = "Armadura", weight = 5.0, value = "10 po",
+            armorClass = 11, properties = "Armadura leve (11 + DES)", systemId = "dnd5e",
+            description = "Proteção flexível feita de couro curtido (SRD)."),
+        ItemEntry(id = "demo-cota-malha", name = "Cota de malha", type = "Armadura", weight = 27.5, value = "75 po",
+            armorClass = 16, properties = "Armadura pesada (FOR 13, desvantagem em Furtividade)", systemId = "dnd5e",
+            description = "Anéis metálicos entrelaçados (SRD)."),
+        ItemEntry(id = "demo-escudo", name = "Escudo", type = "Escudo", weight = 3.0, value = "10 po",
+            armorClass = 2, properties = "+2 na CA", systemId = "dnd5e",
+            description = "Escudo de madeira ou metal empunhado em uma mão (SRD)."),
         ItemEntry(id = "demo-pocao", name = "Poção de cura", type = "Consumível", rarity = "Comum", weight = 0.5,
-            value = "50 po", damage = "2d4+2 de cura", description = "Restaura pontos de vida. Item demonstrativo editável.")
+            value = "50 po", damage = "2d4+2 de cura", systemId = "dnd5e",
+            description = "Restaura pontos de vida ao ser ingerida (SRD).")
     )
 
     private fun demoSpells(): List<SpellEntry> = listOf(
         SpellEntry(
-            id = "demo-chama", name = "Chama viva", level = 1, school = "Evocação",
-            castingTime = "1 ação", range = "18 m", components = "V, S", duration = "Instantânea",
-            damage = "2d8 necrótico",
-            description = "Uma labareda escura atinge uma criatura à vista. Magia demonstrativa editável."
+            id = "demo-raio-de-fogo", name = "Raio de fogo", level = 0, school = "Evocação",
+            classes = "Feiticeiro, Mago", castingTime = "1 ação", range = "36 m", components = "V, S",
+            duration = "Instantânea", damage = "1d10 fogo", systemId = "dnd5e",
+            description = "Você arremessa um dardo de fogo contra uma criatura ou objeto ao alcance (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-chama-sagrada", name = "Chama sagrada", level = 0, school = "Evocação",
+            classes = "Clérigo", castingTime = "1 ação", range = "18 m", components = "V, S",
+            duration = "Instantânea", damage = "1d8 radiante", systemId = "dnd5e",
+            description = "Um brilho semelhante a uma chama desce sobre uma criatura à vista (salvaguarda de DES) (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-rajada-mistica", name = "Rajada mística", level = 0, school = "Evocação",
+            classes = "Bruxo", castingTime = "1 ação", range = "36 m", components = "V, S",
+            duration = "Instantânea", damage = "1d10 energético", systemId = "dnd5e",
+            description = "Um feixe de energia crepitante dispara na direção de uma criatura ao alcance (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-prestidigitacao", name = "Prestidigitação", level = 0, school = "Transmutação",
+            classes = "Bardo, Bruxo, Feiticeiro, Mago", castingTime = "1 ação", range = "3 m", components = "V, S",
+            duration = "Até 1 hora", systemId = "dnd5e",
+            description = "Truque mágico menor para efeitos sensoriais, acender/apagar chamas ou limpar objetos (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-misseis-magicos", name = "Mísseis mágicos", level = 1, school = "Evocação",
+            classes = "Feiticeiro, Mago", castingTime = "1 ação", range = "36 m", components = "V, S",
+            duration = "Instantânea", damage = "3d4+3 energético", systemId = "dnd5e",
+            description = "Três dardos brilhantes de força mágica atingem automaticamente os alvos escolhidos (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-curar-ferimentos", name = "Curar ferimentos", level = 1, school = "Evocação",
+            classes = "Bardo, Clérigo, Druida, Paladino, Patrulheiro", castingTime = "1 ação", range = "Toque",
+            components = "V, S", duration = "Instantânea", damage = "1d8 + SAB cura", systemId = "dnd5e",
+            description = "Uma criatura que você tocar recupera pontos de vida (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-escudo-arcano", name = "Escudo arcano", level = 1, school = "Abjuração",
+            classes = "Feiticeiro, Mago", castingTime = "1 reação", range = "Pessoal", components = "V, S",
+            duration = "1 rodada", systemId = "dnd5e",
+            description = "Uma barreira invisível de força mágica concede +5 na CA até o início do seu próximo turno (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-bencao", name = "Bênção", level = 1, school = "Encantamento",
+            classes = "Clérigo, Paladino", castingTime = "1 ação", range = "9 m", components = "V, S, M",
+            duration = "Concentração, até 1 minuto", concentration = true, systemId = "dnd5e",
+            description = "Até três criaturas adicionam 1d4 em jogadas de ataque e salvaguardas (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-marca-do-cacador", name = "Marca do caçador", level = 1, school = "Adivinhação",
+            classes = "Patrulheiro", castingTime = "1 ação bônus", range = "27 m", components = "V",
+            duration = "Concentração, até 1 hora", concentration = true, damage = "1d6 extra", systemId = "dnd5e",
+            description = "Você marca uma criatura como sua presa e causa 1d6 de dano adicional ao atingi-la (SRD)."
         )
     )
 }

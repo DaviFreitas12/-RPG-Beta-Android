@@ -153,8 +153,12 @@ data class CreationRule(
         }
 
     /** Custo de um valor na compra de pontos; nulo se está fora da faixa. */
-    fun costOf(value: Int): Int? =
-        if (value !in minBase..maxBase) null else costs[value] ?: ((value - minBase) * costPerStep)
+    fun costOf(value: Int): Int? {
+        if (value !in minBase..maxBase) return null
+        val useTable = costs.isNotEmpty() && minBase == 8 && maxBase == 15
+        return if (useTable) costs[value] ?: ((value - minBase) * costPerStep)
+        else (value - minBase) * costPerStep
+    }
 
     /** Orçamento total: soma dos orçamentos por grupo quando ativos, ou [budget] único. */
     fun totalBudget(): Int = if (usesGroupBudgets) groupBudgets.values.sum() else budget
@@ -268,7 +272,7 @@ fun creationRuleFor(
             enabledSteps = spec.enabledSteps.ifEmpty { WizardStep.all }
         )
     }
-    val attrGroups = profile.attributes.filter { it.group.isNotBlank() }.associate { it.key to it.group }
+    val attrGroups = profile.attributes.associate { it.key to it.group.trim().ifBlank { "Geral" } }
     return CreationRule(
         method = method,
         budget = (budgetOverride ?: spec.budget).coerceAtLeast(0),

@@ -209,16 +209,34 @@ internal fun CreationPanel(
     }
 }
 
-/** − valor +, usado na compra de pontos e nos bônus. */
+/** − valor +, com área de toque ampla e espaçada para não sobrepor colunas vizinhas. */
 @Composable
 private fun Stepper(text: String, minusEnabled: Boolean, plusEnabled: Boolean, onMinus: () -> Unit, onPlus: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onMinus, enabled = minusEnabled, modifier = Modifier.size(30.dp)) {
-            Icon(Icons.Default.Remove, "Diminuir", modifier = Modifier.size(18.dp))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        androidx.compose.material3.FilledTonalIconButton(
+            onClick = onMinus,
+            enabled = minusEnabled,
+            modifier = Modifier.size(34.dp)
+        ) {
+            Icon(Icons.Default.Remove, "Diminuir", modifier = Modifier.size(16.dp))
         }
-        Text(text, color = Ink, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.width(26.dp))
-        IconButton(onClick = onPlus, enabled = plusEnabled, modifier = Modifier.size(30.dp)) {
-            Icon(Icons.Default.Add, "Aumentar", modifier = Modifier.size(18.dp))
+        Text(
+            text,
+            color = Ink,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(28.dp)
+        )
+        androidx.compose.material3.FilledTonalIconButton(
+            onClick = onPlus,
+            enabled = plusEnabled,
+            modifier = Modifier.size(34.dp)
+        ) {
+            Icon(Icons.Default.Add, "Aumentar", modifier = Modifier.size(16.dp))
         }
     }
 }

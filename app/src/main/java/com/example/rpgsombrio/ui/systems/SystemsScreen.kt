@@ -6,6 +6,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,6 +57,9 @@ import androidx.compose.ui.unit.sp
 import com.example.rpgsombrio.data.ALL_DICE_SIDES
 import com.example.rpgsombrio.data.CharacterSheet
 import com.example.rpgsombrio.data.CreationMethod
+import com.example.rpgsombrio.data.CreationOption
+import com.example.rpgsombrio.data.CreationOptionKind
+import com.example.rpgsombrio.data.CreationOptionStore
 import com.example.rpgsombrio.data.DND_POINT_COSTS
 import com.example.rpgsombrio.data.ROLL_POOL
 import com.example.rpgsombrio.data.ROLL_SUM
@@ -85,6 +90,7 @@ import com.example.rpgsombrio.ui.components.TextInput
 import com.example.rpgsombrio.ui.components.ToggleRow
 import com.example.rpgsombrio.ui.components.replaced
 import com.example.rpgsombrio.ui.components.without
+import com.example.rpgsombrio.ui.options.CreationOptionEditor
 import com.example.rpgsombrio.ui.theme.Accent
 import com.example.rpgsombrio.ui.theme.Hairline
 import com.example.rpgsombrio.ui.theme.Ink
@@ -233,7 +239,8 @@ internal fun SystemsScreen(modifier: Modifier = Modifier) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Copie este JSON para compartilhar ou fazer backup do sistema:", color = Muted, fontSize = 13.sp)
-                    Text(json.take(900) + if (json.length > 900) "\n..." else "", color = Ink, fontSize = 11.sp)
+                    Text(json.take(900) + if (json.length > 900) "
+..." else "", color = Ink, fontSize = 11.sp)
                 }
             },
             confirmButton = {
@@ -309,6 +316,7 @@ private fun AttributePicker(attributes: List<UserAttribute>, selectedKey: String
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SystemEditor(
     modifier: Modifier,
@@ -318,6 +326,38 @@ private fun SystemEditor(
     onBack: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("rpg_local", Context.MODE_PRIVATE) }
+    val allOptions = remember { mutableStateListOf<CreationOption>().apply { addAll(CreationOptionStore.load(prefs)) } }
+    var editingOptionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteOptionTarget by remember { mutableStateOf<CreationOption?>(null) }
+    fun persistOptions() = CreationOptionStore.save(prefs, allOptions.toList())
+
+    val editingOpt = allOptions.firstOrNull { it.id == editingOptionId }
+    if (editingOpt != null) {
+        BackHandler { editingOptionId = null }
+        CreationOptionEditor(
+            modifier = modifier,
+            option = editingOpt,
+            prefs = prefs,
+            onChange = { updated ->
+                val idx = allOptions.indexOfFirst { it.id == updated.id }
+                if (idx >= 0) { allOptions[idx] = updated; persistOptions() }
+            },
+            onBack = { editingOptionId = null },
+            onDelete = { deleteOptionTarget = editingOpt }
+        )
+        deleteOptionTarget?.let { target ->
+            ConfirmDeleteDialog(target.name, "esta opção", onConfirm = {
+                allOptions.removeAll { it.id == target.id }
+                persistOptions()
+                editingOptionId = null
+                deleteOptionTarget = null
+            }, onDismiss = { deleteOptionTarget = null })
+        }
+        return
+    }
+
     val spec = system.creationSpec
     fun updateSpec(next: com.example.rpgsombrio.data.CreationSpec) = onChange(system.copy(creationSpec = next))
 
@@ -409,6 +449,108 @@ private fun SystemEditor(
         }
 
         item {
+            val activeInSystem = allOptions.filter { it.fitsSystem(system.id) }
+            val otherOptions = allOptions.filterNot { it.fitsSystem(system.id) }
+            CollapsibleSection(
+                "RAÇAS, CLASSES E ANTECEDENTES",
+                summary = "${activeInSystem.size} disponíveis neste sistema",
+                startExpanded = false
+            ) {
+                Text(
+                    "Crie raças, classes e antecedentes exclusivos para ${system.name} ou selecione quais opções existentes aparecem nele.",
+                    color = Muted,
+                    fontSize = 12.sp
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(onClick = {
+                        val created = CreationOption(
+                            id = CreationOptionStore.newId(),
+                            systemId = system.id,
+                            systemIds = listOf(system.id),
+                            kind = CreationOptionKind.CONCEPT,
+                            name = ""
+                        )
+                        allOptions.add(0, created); persistOptions(); editingOptionId = created.id
+                    }) { Text("+ Criar ${system.conceptLabel.ifBlank { "Classe" }}") }
+
+                    OutlinedButton(onClick = {
+                        val created = CreationOption(
+                            id = CreationOptionStore.newId(),
+                            systemId = system.id,
+                            systemIds = listOf(system.id),
+                            kind = CreationOptionKind.ORIGIN,
+                            name = ""
+                        )
+                        allOptions.add(0, created); persistOptions(); editingOptionId = created.id
+                    }) { Text("+ Criar ${system.originLabel.ifBlank { "Raça / Origem" }}") }
+
+                    OutlinedButton(onClick = {
+                        val created = CreationOption(
+                            id = CreationOptionStore.newId(),
+                            systemId = system.id,
+                            systemIds = listOf(system.id),
+                            kind = CreationOptionKind.BACKGROUND,
+                            name = ""
+                        )
+                        allOptions.add(0, created); persistOptions(); editingOptionId = created.id
+                    }) { Text("+ Criar Antecedente") }
+                }
+
+                if (activeInSystem.isEmpty()) {
+                    EmptyHint("Nenhuma raça ou classe vinculada a este sistema ainda.")
+                } else {
+                    Text("Ativos neste sistema (toque para editar):", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    activeInSystem.forEach { opt ->
+                        val kindName = when (opt.kind) {
+                            CreationOptionKind.ORIGIN -> system.originLabel.ifBlank { "Origem" }
+                            CreationOptionKind.BACKGROUND -> "Antecedente"
+                            else -> system.conceptLabel.ifBlank { "Classe" }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().clickable { editingOptionId = opt.id }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(opt.name.ifBlank { "Sem nome" }, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(kindName + if (opt.isAllSystems) " • Global" else "", color = Muted, fontSize = 12.sp)
+                            }
+                            if (!opt.isAllSystems) {
+                                IconButton(onClick = {
+                                    val idx = allOptions.indexOfFirst { it.id == opt.id }
+                                    if (idx >= 0) {
+                                        allOptions[idx] = opt.withSystemToggled(system.id, false)
+                                        persistOptions()
+                                    }
+                                }) {
+                                    Icon(Icons.Default.Close, "Remover deste sistema", tint = Muted)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (otherOptions.isNotEmpty()) {
+                    Text("Importar de outros sistemas (toque para ativar aqui):", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        otherOptions.take(24).forEach { opt ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    val idx = allOptions.indexOfFirst { it.id == opt.id }
+                                    if (idx >= 0) {
+                                        allOptions[idx] = opt.withSystemToggled(system.id, true)
+                                        persistOptions()
+                                    }
+                                },
+                                label = { Text("+ ${opt.name}", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
             val activeMethod = spec.defaultMethod.ifBlank { CreationMethod.FREE }
             val distinctGroups = system.attributes.map { it.group.trim() }.filter { it.isNotEmpty() }.distinct()
             val usesGroupBudgets = spec.groupBudgets.isNotEmpty()
@@ -420,7 +562,7 @@ private fun SystemEditor(
                 startExpanded = false
             ) {
                 Text("Métodos permitidos na campanha:", color = Muted, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     CreationMethod.all.forEach { m ->
                         val allowed = m in spec.allowedMethods || (spec.allowedMethods.isEmpty() && m == activeMethod)
                         FilterChip(
@@ -431,12 +573,12 @@ private fun SystemEditor(
                                 val nextDefault = if (activeMethod in nextAllowed) activeMethod else nextAllowed.first()
                                 updateSpec(spec.copy(allowedMethods = nextAllowed, defaultMethod = nextDefault))
                             },
-                            label = { Text(CreationMethod.label(m), fontSize = 11.sp) }
+                            label = { Text(CreationMethod.label(m), fontSize = 12.sp, maxLines = 1, softWrap = false) }
                         )
                     }
                 }
                 Text("Método padrão:", color = Muted, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     CreationMethod.all.forEach { m ->
                         FilterChip(
                             selected = activeMethod == m,
@@ -444,7 +586,7 @@ private fun SystemEditor(
                                 val nextAllowed = (spec.allowedMethods + m).distinct()
                                 updateSpec(spec.copy(allowedMethods = nextAllowed, defaultMethod = m))
                             },
-                            label = { Text(CreationMethod.label(m), fontSize = 11.sp) }
+                            label = { Text(CreationMethod.label(m), fontSize = 12.sp, maxLines = 1, softWrap = false) }
                         )
                     }
                 }
@@ -475,7 +617,7 @@ private fun SystemEditor(
                     if (usesGroupBudgets && distinctGroups.isNotEmpty()) {
                         distinctGroups.forEach { grp ->
                             NumberField(
-                                "Pontos do grupo \"$grp\"",
+                                "Pontos do grupo "$grp"",
                                 spec.groupBudgets[grp] ?: 0,
                                 { pts -> updateSpec(spec.copy(groupBudgets = spec.groupBudgets + (grp to pts.coerceAtLeast(0)))) }
                             )
@@ -483,7 +625,7 @@ private fun SystemEditor(
                     } else {
                         NumberField("Orçamento total de pontos", spec.budget, { updateSpec(spec.copy(budget = it.coerceAtLeast(0))) })
                         if (distinctGroups.isEmpty()) {
-                            Text("Dica: preencha \"Categoria / grupo\" nos atributos para habilitar orçamento por grupo.", color = Muted, fontSize = 12.sp)
+                            Text("Dica: preencha "Categoria / grupo" nos atributos para habilitar orçamento por grupo.", color = Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -507,20 +649,18 @@ private fun SystemEditor(
                 TextInput("Fórmula de PV inicial (ex.: DADO_VIDA + CON)", spec.initialHpFormula, { updateSpec(spec.copy(initialHpFormula = it)) })
 
                 Text("Passos ativos no assistente:", color = Muted, fontSize = 12.sp)
-                WizardStep.all.chunked(4).forEach { rowSteps ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        rowSteps.forEach { st ->
-                            val enabled = st in spec.enabledSteps
-                            FilterChip(
-                                selected = enabled,
-                                onClick = {
-                                    val next = if (enabled) (spec.enabledSteps - st).ifEmpty { listOf(WizardStep.REVIEW) }
-                                    else (spec.enabledSteps + st).distinct()
-                                    updateSpec(spec.copy(enabledSteps = next))
-                                },
-                                label = { Text(WizardStep.label(st), fontSize = 11.sp) }
-                            )
-                        }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    WizardStep.all.forEach { st ->
+                        val enabled = st in spec.enabledSteps
+                        FilterChip(
+                            selected = enabled,
+                            onClick = {
+                                val next = if (enabled) (spec.enabledSteps - st).ifEmpty { listOf(WizardStep.REVIEW) }
+                                else (spec.enabledSteps + st).distinct()
+                                updateSpec(spec.copy(enabledSteps = next))
+                            },
+                            label = { Text(WizardStep.label(st), fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                        )
                     }
                 }
 
@@ -595,7 +735,7 @@ private fun SystemEditor(
                     }
                 }
                 AddRowButton("Adicionar perícia") { onChange(system.copy(skills = system.skills + UserSkill("Nova perícia"))) }
-                Text("Fichas já criadas recebem as perícias novas pelo botão \"Adicionar perícias do sistema\".", color = Muted, fontSize = 13.sp)
+                Text("Fichas já criadas recebem as perícias novas pelo botão "Adicionar perícias do sistema".", color = Muted, fontSize = 13.sp)
             }
         }
 

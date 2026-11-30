@@ -75,10 +75,7 @@ class TableTransportTest {
         client(LinkedBlockingQueue(), LinkedBlockingQueue(), hello.copy(token = token))
         Thread.sleep(500)
         var last = -1
-        while (true) {
-            val count = counts.poll() ?: break
-            last = count
-        }
+        while (counts.peek() != null) last = counts.poll()
         assertEquals(1, last)
     }
 

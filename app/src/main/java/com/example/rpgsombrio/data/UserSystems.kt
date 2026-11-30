@@ -187,12 +187,23 @@ object UserSystemStore {
     )
 
     /** Cópia editável de um sistema de fábrica ou de outro sistema do usuário (leva a CreationSpec junto). */
+    private fun copyOptionsToSystem(prefs: SharedPreferences, sourceId: String, targetId: String) {
+        val existing = CreationOptionStore.load(prefs)
+        val updated = existing.map { opt ->
+            if (!opt.isAllSystems && opt.fitsSystem(sourceId)) opt.withSystemToggled(targetId, true)
+            else opt
+        }
+        if (updated != existing) CreationOptionStore.save(prefs, updated)
+    }
+
     fun duplicateOf(prefs: SharedPreferences, sourceId: String): UserSystem {
+        val newSystemId = newId()
+        copyOptionsToSystem(prefs, sourceId, newSystemId)
         val userSource = load(prefs).firstOrNull { it.id == sourceId }
-        if (userSource != null) return userSource.copy(id = newId(), name = userSource.name + " (cópia)")
+        if (userSource != null) return userSource.copy(id = newSystemId, name = userSource.name + " (cópia)")
         val profile = SystemProfiles.resolve(prefs, sourceId)
         return UserSystem(
-            id = newId(), name = profile.name + " (cópia)",
+            id = newSystemId, name = profile.name + " (cópia)",
             attributes = profile.attributes.map {
                 UserAttribute(it.key, it.label, it.abbr, it.default, it.min, it.max, it.hasModifier, it.modBase, it.modDivisor, it.group)
             },

@@ -87,9 +87,7 @@ internal fun CreationWizard(
     onOpenFullAppearance: () -> Unit
 ) {
     val engine = remember { RpgEngine() }
-    val allOptions = remember(sheet.systemId) {
-        CreationOptionStore.load(prefs).filter { it.fitsSystem(sheet.systemId) }
-    }
+    val allOptions = CreationOptionStore.load(prefs).filter { it.fitsSystem(sheet.systemId) }
     val allTraits = remember { SheetStore.loadTraits(prefs).filter { it.fitsSystem(sheet.systemId) } }
     val allItems = remember { SheetStore.loadItems(prefs).filter { it.fitsSystem(sheet.systemId) } }
     val allSpells = remember { SheetStore.loadSpells(prefs).filter { it.fitsSystem(sheet.systemId) } }
@@ -214,6 +212,13 @@ internal fun CreationWizard(
                         }
                     }
                     TextInput("Antecedente / histórico", sheet.background, { onChange(sheet.copy(background = it)) })
+                    if (allOptions.isEmpty()) {
+                        Text(
+                            "Nenhuma raça ou classe cadastrada para ${profile.name}. Você pode digitar livremente acima ou cadastrar em Campanha > Sistemas.",
+                            color = Muted,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
 
                 WizardStep.ATTRIBUTES -> {

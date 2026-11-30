@@ -540,7 +540,7 @@ private fun CharacterEditor(
     // Abas: Jogar é o painel de consulta da mesa (só leitura, tudo calculado); Editar guarda os campos da ficha;
     // Combate, Itens e Perfil seguem como antes.
     val tabs = listOf("Jogar", "Editar", "Combate") + (if (profile.usesInventory) listOf("Itens") else emptyList()) + listOf("Perfil")
-    var savedTab by rememberSaveable(sheet.id) { mutableStateOf(initialSheetTab(startOnProfile, sheet.name)) }
+    var savedTab by rememberSaveable(sheet.id) { mutableStateOf(initialSheetTab(startOnProfile, sheet.name, inCreation(sheet, creationRule))) }
     val tab = if (savedTab in tabs) savedTab else "Jogar"
     val listState = rememberLazyListState()
     // Ao trocar de aba, volta ao topo do conteúdo (mas não ao topo da página, para não reabrir o cabeçalho).
@@ -579,7 +579,7 @@ private fun CharacterEditor(
                         tabs.forEach { name ->
                             Tab(
                                 selected = name == tab, onClick = { savedTab = name },
-                                text = { Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                                text = { Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) },
                                 unselectedContentColor = Muted
                             )
                         }
@@ -601,7 +601,8 @@ private fun CharacterEditor(
                     }
                 )
                 "Editar" -> {
-                    if (inCreation(sheet, creationRule)) {
+                    val creating = inCreation(sheet, creationRule)
+                    if (creating) {
                         item {
                             CreationWizard(
                                 sheet = sheet,
@@ -612,24 +613,19 @@ private fun CharacterEditor(
                                 onOpenFullAppearance = { savedTab = "Perfil" }
                             )
                         }
-                    }
-                    item { ResourcesSection(sheet, profile, onChange) }
-                    item {
-                        val shownAttrs = profile.visibleAttributes(sheet)
-                        val creating = inCreation(sheet, creationRule)
-                        val ruleLocked = attributesLocked(sheet, creationRule)
-                        val locked = attributesLockedFor(sheet, creationRule, freeEdit)
-                        val attrSummary = when {
-                            creating -> "Em criação"
-                            locked -> "${profile.attributes.size} atributos • travados"
-                            ruleLocked -> "${profile.attributes.size} atributos • edição livre"
-                            shownAttrs.size == profile.attributes.size -> "${profile.attributes.size} atributos"
-                            else -> "${shownAttrs.size} de ${profile.attributes.size} atributos"
-                        }
-                        CollapsibleSection("ATRIBUTOS", summary = attrSummary) {
-                            if (creating) {
-                                CreationPanel(sheet, profile, creationRule, onChange)
-                            } else {
+                    } else {
+                        item { ResourcesSection(sheet, profile, onChange) }
+                        item {
+                            val shownAttrs = profile.visibleAttributes(sheet)
+                            val ruleLocked = attributesLocked(sheet, creationRule)
+                            val locked = attributesLockedFor(sheet, creationRule, freeEdit)
+                            val attrSummary = when {
+                                locked -> "${profile.attributes.size} atributos • travados"
+                                ruleLocked -> "${profile.attributes.size} atributos • edição livre"
+                                shownAttrs.size == profile.attributes.size -> "${profile.attributes.size} atributos"
+                                else -> "${shownAttrs.size} de ${profile.attributes.size} atributos"
+                            }
+                            CollapsibleSection("ATRIBUTOS", summary = attrSummary) {
                                 if (shownAttrs.isEmpty() && profile.attributes.isNotEmpty()) {
                                     EmptyHint("Nenhum atributo visível nesta ficha. Use \"Escolher atributos\" para mostrar.")
                                 } else {
@@ -655,14 +651,21 @@ private fun CharacterEditor(
                                 SheetAttributeChooser(sheet, profile, onChange)
                             }
                         }
+                        if (profile.usesProficiency && !profile.isPool) item {
+                            SavesSection(sheet, profile, onChange, onRoll = { attr -> log.push(rollSaveCheck(engine, sheet, profile, attr)) })
+                        }
+                        if (profile.usesSkills) item {
+                            SkillsSection(sheet, profile, onChange, onRoll = { skill -> log.push(rollSkillCheck(engine, sheet, profile, skill)) })
+                        }
+                        if (profile.usesTraits) item {
+                            TraitsSection(
+                                sheet,
+                                profile.copy(traitBudget = creationRule.traitBudget, strictTraitBudget = creationRule.strictTraitBudget),
+                                prefs,
+                                onChange
+                            )
+                        }
                     }
-                    if (profile.usesProficiency && !profile.isPool) item {
-                        SavesSection(sheet, profile, onChange, onRoll = { attr -> log.push(rollSaveCheck(engine, sheet, profile, attr)) })
-                    }
-                    if (profile.usesSkills) item {
-                        SkillsSection(sheet, profile, onChange, onRoll = { skill -> log.push(rollSkillCheck(engine, sheet, profile, skill)) })
-                    }
-                    if (profile.usesTraits) item { TraitsSection(sheet, profile.copy(traitBudget = creationRule.traitBudget, strictTraitBudget = creationRule.strictTraitBudget), prefs, onChange) }
                 }
                 "Combate" -> {
                     if (profile.usesAttacks) item {
