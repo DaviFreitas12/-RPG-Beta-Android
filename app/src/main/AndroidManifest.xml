@@ -3,6 +3,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Mesa em rede (0.9.17): o celular do jogador vibra quando chega a vez dele. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Mesa em segundo plano (0.10.8): serviço em primeiro plano com aviso fixo, para a conexão não cair ao sair do app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Android 13+: permite mostrar o aviso "Mesa conectada" (a mesa funciona mesmo se o jogador negar). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -19,5 +25,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".ui.combat.TableService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Mantem a conexao da mesa de RPG na rede local aberta com o app em segundo plano" />
+        </service>
     </application>
 </manifest>

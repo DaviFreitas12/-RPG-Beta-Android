@@ -91,17 +91,33 @@ fun decodeSnapshot(line: String): SyncSnapshot? {
 
 /** O que o jogador pode pedir ao mestre. */
 sealed class ClientMsg {
-    /** Entrada na mesa. [playerId] é o id da ficha do jogador; serve para reconhecê-lo se a conexão cair. */
+    /**
+     * Entrada na mesa. [playerId] é o id da ficha do jogador. [token] é a senha pessoal que o mestre deu na primeira
+     * entrada (0.10.8): vazio na primeira vez; depois o app manda a que guardou. Sem ela, ninguém assume esse jogador.
+     */
     data class Hello(
         val code: String, val playerId: String, val name: String, val initiative: Int,
-        val hp: Int, val maxHp: Int, val armorClass: Int
+        val hp: Int, val maxHp: Int, val armorClass: Int, val token: String = ""
     ) : ClientMsg()
 
-    /** Entrada na campanha (0.10.6): o jogador manda o código e quem ele é; o mestre responde com a campanha e a conversa acaba. */
-    data class JoinCampaign(val code: String, val userId: String, val name: String) : ClientMsg()
+    /**
+     * Entrada na campanha (0.10.6): o jogador manda o código e quem ele é; o mestre responde com a campanha e a conversa acaba.
+     * [token] (0.10.9) é a senha pessoal deste jogador na campanha: vazia na primeira entrada (o mestre responde com uma
+     * nova, numa linha `TOKEN|senha`); depois o app manda a que guardou.
+     */
+    data class JoinCampaign(val code: String, val userId: String, val name: String, val token: String = "") : ClientMsg()
 
-    /** Envio de ficha (0.10.7): o jogador manda a ficha em JSON ao mestre da campanha. Uma linha por ficha. */
-    data class PushSheet(val code: String, val userId: String, val name: String, val json: String) : ClientMsg()
+    /** Envio de ficha (0.10.7): o jogador manda a ficha em JSON ao mestre da campanha. Uma linha por ficha. [token] (0.10.9): a senha pessoal dele na campanha. */
+    data class PushSheet(val code: String, val userId: String, val name: String, val json: String, val token: String = "") : ClientMsg()
+
+    /**
+     * Foto da ficha (0.10.17): o jogador manda o retrato já reduzido (JPEG em base64 seguro para URL, ver PhotoSync.kt) numa
+     * mensagem própria, separada da ficha. [sheetId] é a ficha a que a foto pertence. [token]: a senha pessoal dele na campanha.
+     */
+    data class PushPhoto(val code: String, val userId: String, val name: String, val sheetId: String, val data: String, val token: String = "") : ClientMsg()
+
+    /** Pergunta do jogador (0.10.8): "como estão as minhas fichas?". O mestre responde com pedidos pendentes e decisões. */
+    data class Pull(val code: String, val userId: String, val name: String, val token: String = "") : ClientMsg()
 
     /** Dano (negativo) ou cura (positivo) no próprio personagem. */
     data class Adjust(val delta: Int) : ClientMsg()
@@ -114,9 +130,11 @@ sealed class ClientMsg {
 }
 
 fun ClientMsg.encode(): String = when (this) {
-    is ClientMsg.Hello -> listOf("HELLO", enc(code), enc(playerId), enc(name), initiative, hp, maxHp, armorClass).joinToString("|")
-    is ClientMsg.JoinCampaign -> listOf("JOINC", enc(code), enc(userId), enc(name)).joinToString("|")
-    is ClientMsg.PushSheet -> listOf("SHEET", enc(code), enc(userId), enc(name), enc(json)).joinToString("|")
+    is ClientMsg.Hello -> listOf("HELLO", enc(code), enc(playerId), enc(name), initiative, hp, maxHp, armorClass, enc(token)).joinToString("|")
+    is ClientMsg.JoinCampaign -> listOf("JOINC", enc(code), enc(userId), enc(name), enc(token)).joinToString("|")
+    is ClientMsg.PushSheet -> listOf("SHEET", enc(code), enc(userId), enc(name), enc(json), enc(token)).joinToString("|")
+    is ClientMsg.PushPhoto -> listOf("IMG", enc(code), enc(userId), enc(name), enc(sheetId), enc(data), enc(token)).joinToString("|")
+    is ClientMsg.Pull -> listOf("PULL", enc(code), enc(userId), enc(name), enc(token)).joinToString("|")
     is ClientMsg.Adjust -> "ADJ|$delta"
     is ClientMsg.SetInitiative -> "INI|$value"
     is ClientMsg.EndTurn -> "END"
@@ -128,20 +146,31 @@ fun parseClientMsg(line: String): ClientMsg? {
         val p = line.trim().split('|')
         when (p[0]) {
             "HELLO" -> {
-                if (p.size != 8) return null
+                if (p.size != 9) return null
                 val maxHp = (p[6].toIntOrNull() ?: return null).coerceIn(1, 9999)
                 ClientMsg.Hello(
                     code = dec(p[1]), playerId = dec(p[2]).take(64), name = dec(p[3]).trim().take(40).ifBlank { "Jogador" },
                     initiative = (p[4].toIntOrNull() ?: return null).coerceIn(-99, 999),
                     hp = (p[5].toIntOrNull() ?: return null).coerceIn(0, maxHp), maxHp = maxHp,
-                    armorClass = (p[7].toIntOrNull() ?: return null).coerceIn(0, 99)
+                    armorClass = (p[7].toIntOrNull() ?: return null).coerceIn(0, 99),
+                    token = dec(p[8]).take(64)
                 )
             }
-            "JOINC" -> if (p.size != 4 || dec(p[2]).isBlank()) null else ClientMsg.JoinCampaign(
-                code = dec(p[1]), userId = dec(p[2]).take(64), name = dec(p[3]).trim().take(40).ifBlank { "Jogador" }
+            "JOINC" -> if (p.size != 5 || dec(p[2]).isBlank()) null else ClientMsg.JoinCampaign(
+                code = dec(p[1]), userId = dec(p[2]).take(64), name = dec(p[3]).trim().take(40).ifBlank { "Jogador" },
+                token = dec(p[4]).take(64)
             )
-            "SHEET" -> if (p.size != 5 || dec(p[2]).isBlank()) null else ClientMsg.PushSheet(
-                code = dec(p[1]), userId = dec(p[2]).take(64), name = dec(p[3]).trim().take(40).ifBlank { "Jogador" }, json = dec(p[4])
+            "SHEET" -> if (p.size != 6 || dec(p[2]).isBlank()) null else ClientMsg.PushSheet(
+                code = dec(p[1]), userId = dec(p[2]).take(64), name = dec(p[3]).trim().take(40).ifBlank { "Jogador" }, json = dec(p[4]),
+                token = dec(p[5]).take(64)
+            )
+            "IMG" -> if (p.size != 7 || dec(p[2]).isBlank() || safeId(dec(p[4])) == null) null else ClientMsg.PushPhoto(
+                code = dec(p[1]), userId = dec(p[2]).take(64), name = dec(p[3]).trim().take(40).ifBlank { "Jogador" },
+                sheetId = dec(p[4]), data = dec(p[5]), token = dec(p[6]).take(64)
+            )
+            "PULL" -> if (p.size != 5 || dec(p[2]).isBlank()) null else ClientMsg.Pull(
+                code = dec(p[1]), userId = dec(p[2]).take(64), name = dec(p[3]).trim().take(40).ifBlank { "Jogador" },
+                token = dec(p[4]).take(64)
             )
             "ADJ" -> if (p.size != 2) null else ClientMsg.Adjust((p[1].toIntOrNull() ?: return null).coerceIn(-999, 999))
             "INI" -> if (p.size != 2) null else ClientMsg.SetInitiative((p[1].toIntOrNull() ?: return null).coerceIn(-99, 999))

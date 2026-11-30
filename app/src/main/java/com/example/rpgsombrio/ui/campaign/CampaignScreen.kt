@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.rpgsombrio.data.ApprovalHub
 import com.example.rpgsombrio.data.Campaign
 import com.example.rpgsombrio.data.CampaignRole
 import com.example.rpgsombrio.data.CampaignStore
@@ -35,6 +36,7 @@ import com.example.rpgsombrio.data.HpMethod
 import com.example.rpgsombrio.data.SystemProfiles
 import com.example.rpgsombrio.engine.ClientMsg
 import com.example.rpgsombrio.engine.JoinResult
+import com.example.rpgsombrio.engine.isWarningLine
 import com.example.rpgsombrio.engine.PushResult
 import com.example.rpgsombrio.engine.requestCampaign
 import com.example.rpgsombrio.engine.splitAddress
@@ -62,6 +64,7 @@ import com.example.rpgsombrio.ui.theme.Hairline
 import com.example.rpgsombrio.ui.theme.Ink
 import com.example.rpgsombrio.ui.theme.Muted
 import com.example.rpgsombrio.ui.theme.Panel
+import com.example.rpgsombrio.ui.components.Portrait
 
 /** Aba Campanha (0.10.x): lista de campanhas. Quem cria a campanha é o mestre; o papel vale por campanha. */
 @Composable
@@ -71,6 +74,18 @@ internal fun CampaignScreen(modifier: Modifier = Modifier, onNavigate: (String) 
     val userId = remember { CampaignStore.localUserId(prefs) }
     val campaigns = remember { mutableStateListOf<Campaign>().apply { addAll(CampaignStore.load(prefs)) } }
     val sheets = remember { mutableStateListOf<CharacterSheet>().apply { addAll(SheetStore.loadCharacters(prefs)) } }
+    // 0.10.8: pedidos aprovados/recusados e fichas que chegam pela rede mudam as fichas por baixo desta lista; recarrega para
+    // a lista antiga não sobrescrever o que acabou de ser gravado.
+    val approvalsTick = TableSession.approvalsTick
+    val sheetsTick = TableSession.sheetsTick
+    val syncTick = SheetSync.tick
+    LaunchedEffect(approvalsTick, sheetsTick, syncTick) {
+        if (approvalsTick + sheetsTick + syncTick > 0) {
+            sheets.clear(); sheets.addAll(SheetStore.loadCharacters(prefs))
+            // 0.10.12: o mestre pode ter mudado a campanha (nome, sistema, regras) pela consulta.
+            campaigns.clear(); campaigns.addAll(CampaignStore.load(prefs))
+        }
+    }
     var activeId by remember { mutableStateOf(CampaignStore.activeId(prefs)) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -421,6 +436,7 @@ private fun CampaignDetail(
                 }
             }
         }
+        if (isMaster) item { PendingRequestsCard(prefs, campaign) }
         item {
             DetailCard("MEMBROS") {
                 Text("Você • ${CampaignRole.label(role)}", color = Ink, fontWeight = FontWeight.SemiBold)
@@ -430,7 +446,14 @@ private fun CampaignDetail(
                 if (isMaster) {
                     val tick = TableSession.membersTick
                     val players = remember(campaign.id, tick) { CampaignStore.players(prefs, campaign.id) }
-                    players.forEach { Text("${it.name} • Jogador", color = Ink, fontWeight = FontWeight.SemiBold) }
+                    players.forEach { player ->
+                        // 0.10.17: a foto que o jogador mandou (guardada na ficha dele aqui) aparece ao lado do nome.
+                        val photo = sheets.firstOrNull { it.campaignId == campaign.id && it.ownerUserId == player.userId && it.imageUri.isNotBlank() }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (photo != null) Portrait(photo.imageUri, player.name, 36.dp)
+                            Text("${player.name} • Jogador", color = Ink, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                     Text(
                         (if (players.isEmpty()) "Ninguém entrou ainda. " else "") +
                             (if (isActive) "Para convidar: abra a mesa na aba Mesa e passe o endereço e este código; o jogador usa Campanhas > Entrar em campanha."
@@ -438,16 +461,16 @@ private fun CampaignDetail(
                         color = Muted, fontSize = 12.sp
                     )
                 } else {
-                    Text("Você entrou nesta campanha pelo código do mestre. Os personagens que você criar ficam nela e vão para o mestre.", color = Muted, fontSize = 12.sp)
+                    Text("Você entrou nesta campanha pelo código do mestre. Os personagens que você criar ficam nela e vão para o mestre: quando você mexe numa ficha, ela é enviada sozinha e o mestre aprova ou recusa as mudanças.", color = Muted, fontSize = 12.sp)
                     var pushMsg by remember { mutableStateOf("") }
                     if (SheetSync.canPush(prefs, campaign)) {
                         OutlinedButton(
                             onClick = {
                                 pushMsg = "Enviando…"
-                                SheetSync.push(prefs, campaign, sheets) { r ->
+                                SheetSync.push(prefs, campaign, sheets, force = true) { r ->
                                     pushMsg = when (r) {
                                         is PushResult.Sent -> if (r.count == 0) "Você ainda não tem personagens nesta campanha." else "Fichas enviadas ao mestre (${r.count})."
-                                        is PushResult.Denied -> "O mestre recusou: o código mudou. Entre de novo na campanha."
+                                        is PushResult.Denied -> "O mestre recusou: o código ou a senha mudou. Entre de novo na campanha."
                                         is PushResult.Failed -> r.reason
                                     }
                                 }
@@ -455,6 +478,12 @@ private fun CampaignDetail(
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Enviar minhas fichas ao mestre") }
                         if (pushMsg.isNotBlank()) Text(pushMsg, color = Muted, fontSize = 12.sp)
+                        // 0.10.8: as fichas vão sozinhas quando mudam; aqui o jogador vê se o mestre já aprovou.
+                        val syncTick = SheetSync.tick
+                        sheets.filter { it.campaignId == campaign.id }.forEach { sheet ->
+                            val line = remember(sheet, syncTick) { SheetSync.statusLine(prefs, sheet) }
+                            if (line != null) Text("${sheet.name.ifBlank { "Sem nome" }}: $line", color = Muted, fontSize = 12.sp)
+                        }
                     } else {
                         Text("Para enviar fichas ao mestre, entre de novo na campanha com o código (Campanhas > Entrar em campanha).", color = Muted, fontSize = 12.sp)
                     }
@@ -549,6 +578,37 @@ private fun CampaignDetail(
     }
 }
 
+/** Mestre (0.10.8): mudanças de ficha que os jogadores fizeram e esperam aprovação, com o relatório do que mudou. */
+@Composable
+private fun PendingRequestsCard(prefs: SharedPreferences, campaign: Campaign) {
+    val tick = TableSession.approvalsTick
+    val pending = remember(campaign.id, tick) { ApprovalHub.get(prefs).pending(campaign.id) }
+    if (pending.isEmpty()) return
+    DetailCard("PEDIDOS DE ALTERAÇÃO DE FICHA (${pending.size})") {
+        Text("A ficha do mestre só muda quando você aprova. Se recusar, o jogador volta à última versão aprovada.", color = Muted, fontSize = 12.sp)
+        pending.forEach { request ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("${request.playerName} • ${request.characterName}", color = Ink, fontWeight = FontWeight.Bold)
+                request.changes.forEach {
+                    // 0.10.11: avisos de regra (a segunda checagem do mestre) em destaque.
+                    if (isWarningLine(it)) Text("⚠ $it", color = MaterialTheme.colorScheme.error, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    else Text("• $it", color = Muted, fontSize = 13.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { TableSession.decideSheetRequest(prefs, request.requestId, true) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Aprovar") }
+                    OutlinedButton(
+                        onClick = { TableSession.decideSheetRequest(prefs, request.requestId, false) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Recusar") }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DetailCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Hairline)) {
@@ -632,7 +692,8 @@ private fun JoinCampaignDialog(prefs: SharedPreferences, userId: String, onJoine
                     val target = splitAddress(address)
                     requestCampaign(
                         host = target.first, port = target.second,
-                        msg = ClientMsg.JoinCampaign(code, userId, name.trim().ifBlank { "Jogador" }),
+                        // 0.10.9: quem já entrou antes neste código manda a senha pessoal que guardou.
+                        msg = ClientMsg.JoinCampaign(code, userId, name.trim().ifBlank { "Jogador" }, prefs.getString("join_token_for_$code", null).orEmpty()),
                         post = { action -> mainHandler.post { action() } },
                         onResult = { result ->
                             busy = false
@@ -642,7 +703,11 @@ private fun JoinCampaignDialog(prefs: SharedPreferences, userId: String, onJoine
                                     if (joined == null) {
                                         error = "Esta campanha é sua: neste aparelho você já é o mestre dela."
                                     } else {
-                                        prefs.edit().putString("join_addr_${joined.id}", address.trim()).putString("join_code_${joined.id}", code).apply()
+                                        prefs.edit().putString("join_addr_${joined.id}", address.trim()).putString("join_code_${joined.id}", code)
+                                            .putString("join_token_${joined.id}", result.token).putString("join_token_for_$code", result.token).apply()
+                                        // 0.10.14: entrar na campanha liga a entrada automática na mesa (entra sozinho quando já há personagem aqui).
+                                        TableSession.setAutoJoin(prefs, joined.id, true)
+                                        TableSession.autoJoin(prefs, joined)
                                         onJoined(joined)
                                     }
                                 }

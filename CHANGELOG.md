@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.10.17 — A foto da ficha chega ao mestre
+Parte C (a última) do item difícil 5. Veja `MUDANCAS-0.10.17.md`. versionCode 47.
+- **O mestre vê o retrato do jogador** na lista de membros da campanha e no combate (que já usava o retrato da ficha quando existe).
+- **Mensagem própria** `IMG|...`, numa conexão à parte e só depois de a ficha ser entregue: uma foto grande nunca atrasa a ficha. Mestre de versão antiga fecha a conexão ao ler `IMG`; o jogador só não tem a confirmação (a ficha já tinha sido entregue) e tenta de novo após 10 minutos.
+- **Reduzida antes de enviar**: no máximo 256 px no lado maior, JPEG qualidade 70 (casa de 10 a 25 KB; nunca acima de 64 KB).
+- **Só quando muda**: o código da foto fica guardado por ficha e por mesa; a mesma foto não é reenviada (nem a cada 20 s). Mesa nova recebe de novo.
+- **Sem aprovação e fora do relatório.** O mestre confere antes de gravar: base64 válido, até 64 KB, JPEG de verdade (começo, fim e medidas lidas do cabeçalho, até 512 px). Foto inválida, grande demais ou de ficha de outra pessoa é ignorada.
+- A foto recebida sobrevive às atualizações da ficha (antes, cada aprovação zeraria a imagem), e uma foto que chega antes de a ficha ser aprovada entra junto com ela.
+- Testes novos: `PhotoSyncTest` (19). Esta versão **não** foi compilada nem testada na JVM: rode o build no GitHub. A redução da imagem (Bitmap) só se confirma no celular.
+
+## 0.10.16 — Características criadas pelo jogador chegam ao mestre
+Parte B do item difícil 5. Veja `MUDANCAS-0.10.16.md`. versionCode 46. Mesmo caminho da 0.10.15 (campo novo dentro do JSON da ficha, que versões antigas ignoram); a conversa entre os celulares não muda.
+- **O pedido mostra a característica pelo nome**: "Característica criada pelo jogador: Visão Aguçada (Vantagem, 5 pts, Sentidos)". Adicionar e remover já apareciam ("Característica nova/removida"); agora com o nome certo.
+- **Editar também pede aprovação**, mesmo que mais nada na ficha tenha mudado: "Característica Visão Aguçada: custo 5 → 10", "... texto alterado", "... renomeada para ...".
+- **Aprovar** grava as criadas na biblioteca do mestre (sem duplicar; nome igual com conteúdo diferente: as duas ficam, com aviso) e troca a versão do mestre pela editada. **Recusar** descarta tudo com o pedido.
+- Nível e classe não concedem características neste app (todas vêm da biblioteca), então nada precisou ser separado do histórico de nível.
+- Pedidos gravados na 0.10.14 e na 0.10.15 continuam abrindo. Mesmos limites de tamanho da 0.10.15 (agora divididos entre itens, magias e características).
+- Testes novos: `CustomTraitsTest` (21). Esta versão **não** foi compilada nem testada na JVM: rode o build no GitHub.
+
+## 0.10.15 — Itens e magias criados pelo jogador chegam ao mestre
+Parte A do item difícil 5. Veja `MUDANCAS-0.10.15.md`. versionCode 45. Não muda a conversa entre os celulares: o que o jogador criou viaja dentro do JSON da ficha, em campos novos que versões antigas ignoram.
+- **O pedido mostra o nome**: em vez de "item desconhecido", o mestre vê "Novo item: Espada de Prata (1d8 cortante)" e "Nova magia: Bola Sombria (Nível 2, Evocação)".
+- **Aprovar grava na biblioteca do mestre**, sem duplicar (mesmo id = já está lá). Mesmo nome com conteúdo diferente: os dois ficam e o relatório avisa. **Recusar descarta** junto com o pedido.
+- **Limites**: 8 KB por item ou magia, 20 de cada por ficha, 80 KB no total; o que não for JSON de objeto em uma linha é ignorado.
+- Pedidos já guardados na 0.10.14 continuam abrindo.
+- Testes novos: `CustomEntriesTest` (24). Esta versão **não** foi compilada nem testada na JVM: rode o build no GitHub.
+
+## 0.10.14 — Entrada única de verdade: o jogador entra na mesa sozinho
+Fecha o item difícil 3 da conferência da 0.10.8. Veja `MUDANCAS-0.10.14.md`. versionCode 44. Não muda a conversa entre os celulares.
+- **Entra na mesa sozinho**: o jogador que entrou numa campanha entra na mesa dela quando o mestre a abre (a consulta de 20 s responde), com o personagem que levou da última vez ou o único da campanha. Vale também ao abrir o app. Iniciativa entra zerada ("INI ?"): o mestre digita o dado.
+- **Sair de propósito** (botão da tela ou do aviso) desliga a entrada automática dessa campanha até o jogador tocar em "Entrar na mesa".
+- Entrar na mesa sozinho não troca a campanha ativa do jogador.
+- Testes novos: `AutoJoinTest` (11). Suíte da lógica (413) passa na JVM; as telas (Compose) **não** foram compiladas.
+
+## 0.10.13 — A vida volta certa depois da luta
+Quarto dos itens difíceis da conferência da 0.10.8. Veja `MUDANCAS-0.10.13.md`. versionCode 43. O mestre manda uma linha nova (`LS`) na consulta; versões antigas a ignoram (o jogador delas não recebe o estado da luta).
+- **Na luta, a vida é do mestre**: uma ficha antiga do jogador que chega ao mestre durante a luta não devolve mais a vida cheia nem tira a condição que o mestre pôs. Vale para PV, PV temporários, salvaguardas contra a morte e condições.
+- **Fora da luta vale o do jogador** (cura, descanso), como sempre.
+- **O jogador recebe o estado da luta** na consulta de 20 s (e a vida final ao fim da luta), mas só o aplica se não tem alteração dele ainda não enviada.
+- Testes novos: `LiveStateTest` (12), incluindo uma luta inteira entre mestre e jogador. Suíte da lógica (402) passa na JVM; as telas (Compose) **não** foram compiladas.
+
+## 0.10.12 — A campanha acompanha o mestre e a mesa já vem preenchida
+Terceiro dos itens difíceis da conferência da 0.10.8 (em parte; veja os limites em `MUDANCAS-0.10.12.md`). versionCode 42. O mestre manda uma linha nova (`CAMP`) na consulta; versões antigas a ignoram.
+- **A campanha do jogador se atualiza sozinha**: nome, descrição, sistema e métodos de criação e de vida que o mestre mudar chegam na consulta de 20 s, sem o jogador entrar de novo. A campanha ativa não muda.
+- **Mesa já preenchida**: quem tem personagem numa campanha em que entrou vê o endereço e o código já preenchidos na aba Mesa; é só tocar em "Entrar na mesa".
+- Teste antigo corrigido: `reconnectingPlayerDoesNotCountTwice` esperava reconectar sem a senha pessoal (que existe desde a 0.10.8); o app sempre a guarda, então não era defeito do app.
+- Testes novos: `CampaignRefreshTest` (7). Suíte da lógica inteira (390) passa na JVM; as telas (Compose) **não** foram compiladas.
+
+## 0.10.11 — Conferência das regras no celular do mestre
+Segundo dos itens difíceis da conferência da 0.10.8. Veja `MUDANCAS-0.10.11.md`. versionCode 41. Só o aparelho do mestre muda o comportamento; não há mudança na conversa entre celulares.
+- **Avisos de regra no pedido de aprovação**: quando uma ficha chega, o mestre confere pontos de compra, valores de criação, teto 20, valor final contra a criação, nível, histórico de nível, proficiência e concessões de atributo. Os avisos aparecem em destaque ("⚠ Atenção: Gasta 29 pontos (limite 27)"). Não bloqueiam nada: o mestre continua decidindo.
+- Uma ficha que passaria direto mas fere uma regra vira pedido, só com o aviso.
+- Testes novos: `SheetRulesTest` (17), incluindo a jornada do nível 1 ao 20 sem nenhum alarme falso. A lógica foi compilada e executada na JVM; as telas (Compose) **não** foram compiladas.
+
+## 0.10.10 — O nível do mestre chega ao jogador
+Primeiro dos itens difíceis da conferência da 0.10.8. Veja `MUDANCAS-0.10.10.md`. versionCode 40. Todos os celulares devem estar nesta versão (o mestre manda a linha nova `LV`; versões antigas a ignoram e o jogador continua sem receber o nível).
+- **Subir, remover e definir nível** pelo mestre agora chegam ao jogador na consulta (a cada 20 s): o nível, a proficiência e o histórico de nível mudam sozinhos e o assistente de level up abre.
+- **Sem pedido "Nível 4 → 3"**: uma ficha que ficou para trás é alinhada ao nível do mestre antes de comparar, ao receber e ao aprovar. Aprovar um pedido antigo não desfaz mais o nível que o mestre deu depois.
+- Rede: linha `LV|ficha|nível|proficiência|histórico` na resposta do `PULL`.
+- Testes novos: `MasterLevelSyncTest` (14), incluindo nível 1 a 20 e de volta entre dois aparelhos. A suíte de lógica foi compilada e executada na JVM; as telas (Compose) **não** foram compiladas.
+
+## 0.10.9 — Pendências pequenas da 0.10.8
+Quatro acertos pequenos depois da conferência dos planos. Veja `MUDANCAS-0.10.9.md`. versionCode 39. **Todos os celulares precisam atualizar juntos** (o formato de entrada na campanha, de envio e de consulta de fichas mudou) e **quem entrou na campanha na 0.10.8 ou antes precisa entrar de novo** para receber a senha pessoal.
+- **Senha pessoal na campanha**: a entrada na campanha cadastra uma senha por jogador; o envio e a consulta de fichas só valem com ela. Ninguém mais consegue se passar por outro jogador (nem pelo mestre, cujo id todos recebem).
+- **Notificação para o mestre** com o número de pedidos de ficha esperando (some quando não sobra nenhum).
+- **Histórico de nível** passa a precisar de aprovação ("Histórico de nível alterado").
+- **Documentos**: README, `docs/roadmap/pendencias.md` e o plano do multijogador na pasta `docs/roadmap`.
+- Rede: `JOINC`, `SHEET` e `PULL` ganharam o campo da senha; `JOINC` é respondido com `CAMP|...` e `TOKEN|senha`; recusa `DENIED|ocupado` (entrada) e `DENIED|senha` (envio/consulta).
+- Testes novos: `UserTokensTest` e um caso em `SheetApprovalTest`. **Não foi compilado** nesta análise: rode `gradle testDebugUnitTest assembleDebug`.
+
+## 0.10.8 — Mesa mais segura, em segundo plano, e fichas com aprovação do mestre
+Três mudanças no multijogador. Veja `MUDANCAS-0.10.8.md`. versionCode 38. **Todos os celulares precisam atualizar juntos** (o formato de entrada na mesa mudou).
+- **Senha pessoal**: cada jogador ganha uma senha na primeira entrada; sem ela ninguém assume o personagem de outro nem controla monstros. O mestre usa "Liberar de novo" quando alguém troca de celular.
+- **Mesa em segundo plano**: serviço em primeiro plano com o aviso "Mesa conectada", travas de CPU e Wi-Fi, permissão de notificação (Android 13+) e atalho para os ajustes de bateria. A tela não fica mais ligada o tempo todo.
+- **Aprovação de fichas**: a ficha vai ao mestre sozinha quando o jogador mexe; o mestre recebe um relatório do que mudou e aprova ou recusa em Campanha. Recusar devolve o jogador à última versão aprovada. Vida atual, condições e textos passam direto. As concessões de atributo do mestre não se perdem mais.
+- Rede: `HELLO` com senha, `WELCOME|senha`, `DENIED|ocupado`, `PULL` com respostas `ST`/`GR`/`DONE`.
+- Testes novos: `PlayerTokensTest`, `SheetApprovalTest`, `SheetPullTest` e casos de senha em `TableTransportTest`. **Não foi compilado** nesta análise: rode `gradle testDebugUnitTest assembleDebug`.
+
 ## 0.10.7 — Fichas dos jogadores chegam ao mestre
 Corrige: o personagem criado pelo jogador não aparecia nas Fichas do mestre, porque cada aparelho guarda só as próprias fichas. Veja `MUDANCAS-0.10.7.md`. versionCode 37.
 - **Jogador**: as fichas da campanha são enviadas ao mestre sozinhas ao sair da lista de fichas, e há o botão "Enviar minhas fichas ao mestre" na aba Campanha. Endereço e código ficam guardados ao entrar na campanha.

@@ -1,6 +1,6 @@
 # Pendências e roadmap
 
-> Análise feita sobre a 0.9.2, atualizada na 0.9.3 e revisada na 0.9.7. Itens riscados já foram resolvidos.
+> Análise feita sobre a 0.9.2, atualizada na 0.9.3 e revisada na 0.9.7. Itens riscados já foram resolvidos. **A seção 0 (no fim do arquivo, "Estado na 0.10.9") é a mais recente; as seções 1 a 7 são históricas e algumas já foram feitas.**
 
 Feita lendo o código e os documentos do projeto e rodando a lógica pura (126 testes passando na análise da 0.9.3; não foram reexecutados na revisão da 0.9.7). Cada item abaixo foi conferido no código, não deduzido dos changelogs.
 
@@ -54,4 +54,22 @@ Autenticação, campanhas multiusuário com convite, regras de autorização no 
 - **Teste real em dois ou mais aparelhos**: a camada de rede foi testada em localhost, mas nunca em Wi-Fi nem em zona Wi-Fi.
 
 ## Plano das campanhas (0.10.x)
-Plano completo em `PLANO-CAMPANHAS.pdf`. Feitas até a 0.10.4: etapas 1 a 3 (dados e migração, aba Campanhas, personagens na campanha), 4 (calculadora de pontos e trava de criação) e 5 (nível controlado pelo mestre). Faltam: 6 poderes do mestre, 7 conexão com a mesa em rede.
+Plano completo em `PLANO-CAMPANHAS.pdf`. Feitas: etapas 1 a 3 (dados e migração, aba Campanhas, personagens na campanha), 4 (calculadora de pontos e trava de criação), 5 (nível controlado pelo mestre) e 6 (poderes do mestre, 0.10.5). A etapa 7 (conexão com a mesa) foi entregue em partes: entrada pelo código (0.10.6), fichas até o mestre (0.10.7) e aprovação (0.10.8); o que sobrou está abaixo.
+
+## Estado na 0.10.9
+Plano do multijogador (`PLANO-MULTIJOGADOR-0.10.8.pdf`): **entregue por inteiro** (senha pessoal, mesa em segundo plano, aprovação de fichas). A conferência de 26/11/2026 achou as pendências abaixo. Nada foi compilado nessas análises: rode `gradle testDebugUnitTest assembleDebug` (o CI do GitHub faz isso) antes de levar à mesa.
+
+**Pequenas (feitas na 0.10.9, ver `MUDANCAS-0.10.9.md`)**
+- ~~Documentos desatualizados~~ (README, este arquivo, plano do multijogador na pasta).
+- ~~Histórico de nível fora do relatório de mudanças~~.
+- ~~Senha pessoal só valia na luta~~: agora vale também na entrada na campanha, no envio e na consulta de fichas.
+- ~~Aviso ao mestre só vibrava~~: agora há notificação com o número de pedidos.
+- Compilar e testar: **continua pendente** (precisa do GitHub ou do Android Studio).
+
+**Difíceis (ainda faltam, nesta ordem)**
+1. ~~O nível que o mestre dá não chega ao jogador~~: feito na 0.10.10 (linha `LV` no `PULL` e alinhamento nos dois lados; ver `MUDANCAS-0.10.10.md`). Falta testar em dois celulares.
+2. ~~Revalidação no celular do mestre~~: feita na 0.10.11 (`engine/SheetRules.kt`; ver `MUDANCAS-0.10.11.md`). Falta ver os avisos num pedido real.
+3. ~~Entrada única~~: feita na 0.10.12 (campanha do jogador acompanha o mestre; endereço e código preenchidos) e na 0.10.14 (entra na mesa sozinho quando o mestre a abre, também ao abrir o app; sair de propósito desliga; ver `MUDANCAS-0.10.14.md`). Falta testar em dois celulares.
+4. ~~A vida da luta não volta para a ficha do jogador~~: feito na 0.10.13 (na luta vale o mestre, fora dela o jogador; linha `LS` no `PULL`; ver `MUDANCAS-0.10.13.md`). Falta testar em dois celulares.
+5. Itens, magias e características criados pelo jogador aparecem como "desconhecido" para o mestre; a foto da ficha não é enviada.
+

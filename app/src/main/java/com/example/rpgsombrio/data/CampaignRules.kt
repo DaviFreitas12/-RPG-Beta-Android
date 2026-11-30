@@ -1,5 +1,6 @@
 package com.example.rpgsombrio.data
 
+import com.example.rpgsombrio.engine.mergeAsiGrants
 import kotlin.random.Random
 
 // Regras puras de campanha (0.10.x). Sem Android, para poderem ser testadas na JVM.
@@ -100,6 +101,20 @@ fun campaignFromMaster(info: CampaignInfo): Campaign = Campaign(
     creationMethod = info.creationMethod, hpMethod = info.hpMethod
 )
 
+/**
+ * A campanha do jogador depois de uma mudança do mestre (0.10.12): nome, descrição, sistema e métodos de criação e de vida.
+ * Mantém o que é só deste aparelho (arquivada, sem código de convite). Nulo se nada mudou ou se [info] não é da mesma
+ * campanha e do mesmo mestre.
+ */
+fun refreshFromMaster(local: Campaign, info: CampaignInfo): Campaign? {
+    if (local.id != info.id || local.masterUserId != info.masterUserId) return null
+    val next = local.copy(
+        name = info.name, description = info.description, systemId = info.systemId,
+        creationMethod = info.creationMethod, hpMethod = info.hpMethod
+    )
+    return if (next == local) null else next
+}
+
 /** Entra ou atualiza o nome do jogador na lista. Quem volta a entrar não duplica. Id vazio é ignorado. */
 fun upsertPlayer(players: List<CampaignPlayer>, userId: String, name: String): List<CampaignPlayer> {
     if (userId.isBlank()) return players
@@ -112,13 +127,20 @@ fun upsertPlayer(players: List<CampaignPlayer>, userId: String, name: String): L
  * Mestre: guarda a ficha que um jogador mandou (0.10.7). A ficha passa a ser da campanha e do jogador que mandou.
  * Ficha nova entra na lista; ficha que o mesmo jogador já mandou é substituída. Se o id já pertence a outra pessoa
  * (inclusive o próprio mestre), a ficha é recusada (devolve null), para ninguém sobrescrever a ficha de outro.
- * A imagem não vai: o endereço dela só existe no aparelho do jogador.
+ * A imagem não vai junto com a ficha: o endereço dela só existe no aparelho do jogador (a foto chega à parte, 0.10.17).
+ * As concessões de atributo (0.10.8) são do mestre: ficha nova não traz nenhuma, e numa ficha que já existe valem as do
+ * mestre, só com o progresso (aplicado/feito) que o jogador mandou. Assim o que o mestre concedeu não se perde.
  */
-fun mergeReceivedSheet(existing: List<CharacterSheet>, incoming: CharacterSheet, campaignId: String, userId: String): List<CharacterSheet>? {
+fun mergeReceivedSheet(
+    existing: List<CharacterSheet>, incoming: CharacterSheet, campaignId: String, userId: String, newSheetImage: String = ""
+): List<CharacterSheet>? {
     if (userId.isBlank() || incoming.id.isBlank()) return null
     val received = incoming.copy(campaignId = campaignId, ownerUserId = userId, imageUri = "")
     val at = existing.indexOfFirst { it.id == incoming.id }
-    if (at < 0) return existing + received
+    // 0.10.17: o endereço da imagem do jogador não vale aqui, mas a foto que o jogador mandou pela rede (guardada no aparelho do
+    // mestre) fica: numa ficha que já existe ela é mantida; numa ficha nova entra a que já tinha chegado antes ([newSheetImage]).
+    if (at < 0) return existing + received.copy(asiGrants = emptyList(), imageUri = newSheetImage)
     if (existing[at].ownerUserId != userId) return null
-    return existing.mapIndexed { i, s -> if (i == at) received else s }
+    val merged = received.copy(asiGrants = mergeAsiGrants(existing[at].asiGrants, incoming.asiGrants), imageUri = existing[at].imageUri)
+    return existing.mapIndexed { i, s -> if (i == at) merged else s }
 }

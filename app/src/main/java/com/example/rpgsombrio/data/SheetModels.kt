@@ -1,6 +1,8 @@
 package com.example.rpgsombrio.data
 
 import android.content.SharedPreferences
+import com.example.rpgsombrio.engine.CustomEntries
+import com.example.rpgsombrio.engine.cleanCustom
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -837,8 +839,16 @@ object SheetStore {
             },
             defaults = { demoCharacters(prefs) })
 
-    fun saveCharacters(prefs: SharedPreferences, list: List<CharacterSheet>) =
+    /**
+     * Chamado depois de gravar as fichas (0.10.8): é por aqui que o app do jogador percebe que a ficha mudou e a manda ao
+     * mestre sozinho. Fica nulo nos testes.
+     */
+    @Volatile var onCharactersSaved: ((SharedPreferences) -> Unit)? = null
+
+    fun saveCharacters(prefs: SharedPreferences, list: List<CharacterSheet>) {
         save(prefs, CHARACTERS, list.map { it.toJson() })
+        onCharactersSaved?.invoke(prefs)
+    }
 
     fun loadMonsters(prefs: SharedPreferences): List<MonsterSheet> {
         val loaded = load(prefs, BESTIARY, "records_bestiary", ::decodeMonster,
@@ -982,3 +992,43 @@ fun CharacterSheet.toJsonString(): String = toJson().toString()
 
 /** Lê uma ficha de um texto JSON; devolve null se estiver malformado. */
 fun characterFromJson(raw: String): CharacterSheet? = runCatching { decodeCharacter(JSONObject(raw)) }.getOrNull()
+
+// --- itens e magias criados pelo jogador (0.10.15) --------------------------------------------
+
+/** Item em JSON de uma linha, para ir ao mestre dentro da ficha. */
+fun ItemEntry.toJsonString(): String = toJson().toString()
+
+/** Lê um item de um texto JSON; devolve null se estiver malformado (a conferência de id e nome é de `selectNewEntries`). */
+fun itemFromJson(raw: String): ItemEntry? = runCatching { decodeItem(JSONObject(raw)) }.getOrNull()
+
+/** Magia em JSON de uma linha, para ir ao mestre dentro da ficha. */
+fun SpellEntry.toJsonString(): String = toJson().toString()
+
+/** Lê uma magia de um texto JSON; devolve null se estiver malformada (a conferência de id e nome é de `selectNewEntries`). */
+fun spellFromJson(raw: String): SpellEntry? = runCatching { decodeSpell(JSONObject(raw)) }.getOrNull()
+
+/** Característica em JSON de uma linha, para ir ao mestre dentro da ficha (0.10.16). */
+fun TraitEntry.toJsonString(): String = toJson().toString()
+
+/** Lê uma característica de um texto JSON; devolve null se estiver malformada (a conferência de id e nome é de `selectNewEntries`). */
+fun traitFromJson(raw: String): TraitEntry? = runCatching { decodeTrait(JSONObject(raw)) }.getOrNull()
+
+/**
+ * A ficha como vai ao mestre: o JSON dela mais os campos "customItems", "customSpells" e "customTraits" com o que o jogador criou. Sem nada
+ * criado, é exatamente o JSON da ficha (como era até a 0.10.14). Versões antigas ignoram os campos extras.
+ */
+fun CharacterSheet.toJsonStringWithCustom(items: List<String>, spells: List<String>, traits: List<String> = emptyList()): String {
+    if (items.isEmpty() && spells.isEmpty() && traits.isEmpty()) return toJsonString()
+    val o = toJson()
+    if (items.isNotEmpty()) o.put("customItems", JSONArray(items))
+    if (spells.isNotEmpty()) o.put("customSpells", JSONArray(spells))
+    if (traits.isNotEmpty()) o.put("customTraits", JSONArray(traits))
+    return o.toString()
+}
+
+/** O que o jogador criou, lido do JSON da ficha que chegou. Texto ilegível, grande demais ou em excesso é ignorado. */
+fun customEntriesFromSheetJson(raw: String): CustomEntries = runCatching {
+    val o = JSONObject(raw)
+    fun list(key: String): List<String> = runCatching { o.optJSONArray(key).strings() }.getOrDefault(emptyList())
+    cleanCustom(CustomEntries(list("customItems"), list("customSpells"), list("customTraits")))
+}.getOrDefault(CustomEntries())

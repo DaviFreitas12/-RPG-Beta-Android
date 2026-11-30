@@ -229,6 +229,17 @@ internal fun CharacterSheetsScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    // 0.10.8: o mestre decidiu um pedido (a ficha pode ter voltado à versão aprovada) ou mandou concessões: recarrega as fichas do jogador.
+    val syncTick = SheetSync.tick
+    LaunchedEffect(syncTick) {
+        if (syncTick > 0) {
+            for (fresh in SheetStore.loadCharacters(prefs)) {
+                val i = sheets.indexOfFirst { it.id == fresh.id }
+                if (i >= 0 && (fresh.ownerUserId == userId || fresh.ownerUserId.isBlank()) && fresh != sheets[i]) sheets[i] = fresh
+            }
+        }
+    }
+
     val current = sheets.firstOrNull { it.id == openId }
     BackHandler(enabled = current != null) { openId = null }
     // A "ficha recém-criada" só vale até fechar o editor; ao reabrir, a ficha abre na aba normal.
@@ -361,6 +372,10 @@ private fun CharacterCard(sheet: CharacterSheet, prefs: SharedPreferences, onCli
                     }
                     if (profile.usesArmorClass) InfoPill("CA ${remember(sheet.inventory, sheet.armorClass) { effectiveArmorClass(sheet, SheetStore.loadItems(prefs)) }}")
                 }
+                // 0.10.8: jogador de campanha vê se o mestre já aprovou as mudanças da ficha.
+                val syncTick = SheetSync.tick
+                val syncLine = remember(sheet, syncTick) { SheetSync.statusLine(prefs, sheet) }
+                if (syncLine != null) Text(syncLine, color = Muted, fontSize = 12.sp)
             }
         }
     }

@@ -106,6 +106,19 @@ object CampaignStore {
         return joined
     }
 
+    /**
+     * Jogador: o mestre mudou a campanha (nome, sistema, regras). Atualiza a cópia daqui SEM mexer na campanha ativa (quem
+     * entra é que ativa) e sem criá-la se ela não existe. Devolve true se algo mudou.
+     */
+    fun refreshRemote(prefs: SharedPreferences, info: CampaignInfo): Boolean {
+        if (info.masterUserId == localUserId(prefs)) return false
+        val list = load(prefs)
+        val local = list.firstOrNull { it.id == info.id } ?: return false
+        val next = refreshFromMaster(local, info) ?: return false
+        save(prefs, list.map { if (it.id == info.id) next else it })
+        return true
+    }
+
     fun update(prefs: SharedPreferences, campaign: Campaign) {
         save(prefs, load(prefs).map { if (it.id == campaign.id) campaign else it })
     }

@@ -297,13 +297,24 @@ object CombatController {
 
     // --- mesa em rede ---------------------------------------------------------------------------
 
+    /**
+     * O combatente que um jogador da rede pode controlar (0.10.8): personagem cujo id é o próprio id da ficha dele.
+     * Monstros e personagens que o mestre colocou na luta e ninguém assumiu ainda nunca batem aqui, então um jogador
+     * não consegue mexer neles mesmo conhecendo o id (que vai no retrato da luta).
+     */
+    private fun remoteCombatant(playerId: String): Combatant? = combatants.firstOrNull {
+        it.id == playerId && it.sheetKind == CombatantSource.CHARACTER && it.sheetId == playerId
+    }
+
     /** Aplica o que um jogador pediu pela rede. Só o mestre (que abriu a mesa) recebe essas mensagens. */
     fun handleRemote(playerId: String, msg: ClientMsg) {
         if (prefs == null) return
         syncFromStore()
         when (msg) {
             is ClientMsg.Hello -> {
-                val sameId = combatants.firstOrNull { it.id == playerId }
+                val sameId = remoteCombatant(playerId)
+                // O id informado é de um monstro (ou de outro combatente que não é deste jogador): ignora.
+                if (sameId == null && combatants.any { it.id == playerId }) return
                 val bySheet = combatants.firstOrNull { it.sheetKind == CombatantSource.CHARACTER && it.sheetId == playerId }
                 when {
                     sameId != null -> Unit
@@ -324,12 +335,13 @@ object CombatController {
             }
             is ClientMsg.JoinCampaign -> Unit // tratada na rede (TableHost); não chega aqui
             is ClientMsg.PushSheet -> Unit // idem
-            is ClientMsg.Adjust -> combatants.firstOrNull { it.id == playerId }?.let { setHp(it, msg.delta) }
-            is ClientMsg.SetInitiative -> combatants.firstOrNull { it.id == playerId }?.let { setInitiative(it.id, msg.value) }
+            is ClientMsg.Pull -> Unit // idem (0.10.8)
+            is ClientMsg.Adjust -> remoteCombatant(playerId)?.let { setHp(it, msg.delta) }
+            is ClientMsg.SetInitiative -> remoteCombatant(playerId)?.let { setInitiative(it.id, msg.value) }
             is ClientMsg.EndTurn -> {
                 val order = ordered
                 val activeIndex = order.indexOfFirst { it.id == activeId }.coerceAtLeast(0)
-                if (order.getOrNull(activeIndex)?.id == playerId) advanceTurn()
+                if (remoteCombatant(playerId) != null && order.getOrNull(activeIndex)?.id == playerId) advanceTurn()
             }
         }
     }
