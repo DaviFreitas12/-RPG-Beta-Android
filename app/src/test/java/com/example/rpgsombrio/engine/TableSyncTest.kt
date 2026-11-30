@@ -67,7 +67,7 @@ class TableSyncTest {
         assertNull(parseClientMsg("NADA|1"))
         assertNull(parseClientMsg("HELLO|1|2"))
         assertEquals(ClientMsg.Adjust(999), parseClientMsg("ADJ|99999"))
-        val h = parseClientMsg("HELLO|0001|p|%20|5|50|10|14") as ClientMsg.Hello
+        val h = parseClientMsg("HELLO|0001|p|%20|5|50|10|14|") as ClientMsg.Hello
         assertEquals("Jogador", h.name)
         assertEquals(10, h.hp); assertEquals(10, h.maxHp)
     }

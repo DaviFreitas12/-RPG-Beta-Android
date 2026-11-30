@@ -1,6 +1,8 @@
 package com.example.rpgsombrio.data
 
 import android.content.SharedPreferences
+import com.example.rpgsombrio.engine.CustomEntries
+import com.example.rpgsombrio.engine.cleanCustom
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,14 +19,16 @@ data class SkillEntry(
     val proficient: Boolean = false,
     val extra: Int = 0,
     /** Sistema a que a perícia pertence. Vazio (fichas antigas) = aparece em qualquer sistema. */
-    val systemId: String = ""
+    val systemId: String = "",
+    /** Perícia fixada na aba Jogar (0.9.20). Fichas antigas não têm o campo e abrem sem favoritas. */
+    val favorite: Boolean = false
 )
 
 /** Vale para o sistema [sid]? Registros sem sistema valem para todos. */
 fun SkillEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid
-fun ItemEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid
-fun SpellEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid
-fun TraitEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid
+fun ItemEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid || (systemId == "dnd5e" && sid == "dnd2024")
+fun SpellEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid || (systemId == "dnd5e" && sid == "dnd2024")
+fun TraitEntry.fitsSystem(sid: String): Boolean = systemId.isBlank() || systemId == sid || (systemId == "dnd5e" && sid == "dnd2024")
 
 data class AttackEntry(val name: String = "", val bonus: String = "", val damage: String = "")
 
@@ -98,6 +102,50 @@ data class TraitEntry(
 /** Pontos líquidos gastos: o que as vantagens custam menos o que as desvantagens devolvem. */
 fun traitPointsSpent(traits: List<TraitEntry>): Int =
     traits.sumOf { if (it.isAdvantage) it.cost else -it.cost }
+
+/** Pontos restantes no orçamento de vantagens/desvantagens (positivo = disponível, negativo = estourado). */
+fun traitPointsRemaining(budget: Int, traits: List<TraitEntry>): Int =
+    budget - traitPointsSpent(traits)
+
+/** Resultado da conferência do orçamento de vantagens e desvantagens (v0.11.x). */
+data class TraitBudgetCheck(
+    val valid: Boolean,
+    val spent: Int,
+    val budget: Int,
+    val blocking: Boolean,
+    val message: String? = null
+) {
+    val remaining: Int get() = budget - spent
+}
+
+/** Verifica se o orçamento de traços está dentro do limite. */
+fun checkTraitBudget(budget: Int, traits: List<TraitEntry>, blocking: Boolean = true): TraitBudgetCheck {
+    val spent = traitPointsSpent(traits)
+    if (budget <= 0 || !blocking) {
+        return TraitBudgetCheck(valid = true, spent = spent, budget = budget, blocking = blocking)
+    }
+    val valid = spent <= budget
+    val msg = if (valid) null else "Orçamento de traços excedido: $spent de $budget pontos."
+    return TraitBudgetCheck(valid = valid, spent = spent, budget = budget, blocking = true, message = msg)
+}
+
+/**
+ * Modo bloqueante: determina se [candidate] pode ser adicionado à lista [currentTraits]
+ * sem violar o orçamento [budget]. Desvantagens devolvem pontos, portanto sempre podem ser adicionadas;
+ * vantagens são bloqueadas quando o custo líquido resultante ultrapassa [budget].
+ */
+fun canSelectTrait(
+    budget: Int,
+    currentTraits: List<TraitEntry>,
+    candidate: TraitEntry,
+    blocking: Boolean = true
+): Boolean {
+    if (budget <= 0 || !blocking) return true
+    if (currentTraits.any { it.id == candidate.id }) return false
+    if (!candidate.isAdvantage) return true
+    val nextSpent = traitPointsSpent(currentTraits) + candidate.cost
+    return nextSpent <= budget
+}
 
 /** Texto do custo: vantagens custam pontos; desvantagens devolvem pontos. */
 fun traitCostLabel(trait: TraitEntry): String = when {
@@ -247,7 +295,28 @@ data class CharacterSheet(
     val equipment: String = "",
     val notes: String = "",
     /** Papel de quem usa a ficha na mesa (0.9.14): "jogador" ou "mestre". Define a interface da arena de batalha. */
-    val role: String = SheetRole.PLAYER
+    val role: String = SheetRole.PLAYER,
+    /** Campanha a que a ficha pertence (0.10.x). Vazio = "Sem campanha" (ficha solta ou rascunho). */
+    val campaignId: String = "",
+    /** Estado da criação (0.10.3): "" = sem controle (fichas antigas, sistemas livres), "DRAFT" = em criação, "DONE" = finalizada. Ver [CreationState]. */
+    val creation: String = CreationState.NONE,
+    /** Valores comprados/rolados antes dos bônus. Só preenchido em fichas que passaram pela criação. */
+    val baseAttributes: Map<String, Int> = emptyMap(),
+    /** Bônus de raça e antecedente, aplicados depois da compra. `attributes` guarda o valor final (base + bônus, com teto). */
+    val attributeBonuses: Map<String, Int> = emptyMap(),
+    /** Histórico de nível (0.10.4): o que cada level up concedeu, para o desfazer ser exato. Ver [LevelEntry]. */
+    val levelHistory: List<LevelEntry> = emptyList(),
+    /** Dado de vida da classe (6, 8, 10 ou 12), guardado na primeira vez que o jogador conclui um level up. 0 = não informado. */
+    val hitDie: Int = 0,
+    /** Aumentos de atributo extras concedidos pelo mestre (0.10.5), além dos níveis 4, 8, 12, 16 e 19. Ver [AsiGrant]. */
+    val asiGrants: List<AsiGrant> = emptyList(),
+    /** Quem criou/possui a ficha. Vazio = vale como do aparelho que a tem. Define o que o jogador vê. */
+    val ownerUserId: String = "",
+    /** Rascunho do assistente de criação em passos (Etapa 4 — 0.11.3). */
+    val wizardStep: Int = 0,
+    val conceptOptionId: String = "",
+    val originOptionId: String = "",
+    val backgroundOptionId: String = ""
 )
 
 /** Papéis aceitos em [CharacterSheet.role]. Valores gravados em minúsculas; qualquer outro texto vale como jogador. */
@@ -319,7 +388,9 @@ data class SheetAttr(
     val min: Int? = null,
     val max: Int? = null,
     val modBase: Int = 10,
-    val modDivisor: Int = 2
+    val modDivisor: Int = 2,
+    /** Categoria ou bloco do atributo (ex.: "Físicos", "Sociais", "Mentais"). Vazio = sem grupo. */
+    val group: String = ""
 ) {
     /** Modificador configurável por sistema: piso((valor − base) / divisor). */
     fun modifierOf(value: Int): Int = Math.floorDiv(value - modBase, modDivisor.coerceAtLeast(1))
@@ -357,17 +428,22 @@ data class SystemProfile(
     val usesInventory: Boolean = true,
     val usesTraits: Boolean = true,
     val traitBudget: Int = 0,
+    val strictTraitBudget: Boolean = true,
     /** Fórmula padrão de teste do sistema (ex.: "1d20 + FOR + PROF"). Vazio = o Motor deduz uma. */
     val testFormula: String = "",
     /** Fórmula de iniciativa do sistema. Vazio = o Motor deduz uma a partir dos atributos. */
     val initiativeFormula: String = "",
+    val attackFormula: String = "",
+    val damageFormula: String = "",
     /** [ROLL_SUM] (soma de dados) ou [ROLL_POOL] (reserva de dados contando sucessos). */
     val rollStyle: String = ROLL_SUM,
     val poolSides: Int = 10,
     /** Em reservas de dados, cada dado com valor >= [poolTarget] é um sucesso. */
     val poolTarget: Int = 6,
     /** Dados oferecidos nos atalhos de rolagem do Motor. */
-    val dice: List<Int> = ALL_DICE_SIDES
+    val dice: List<Int> = ALL_DICE_SIDES,
+    /** Especificação declarativa de criação do sistema (Etapa 1). */
+    val creationSpec: CreationSpec = CreationSpec()
 ) {
     val isPool: Boolean get() = rollStyle == ROLL_POOL
     val usesProficiency: Boolean get() = attributes.any { it.hasModifier }
@@ -386,9 +462,12 @@ fun buildNewCharacter(profile: SystemProfile, id: String, name: String): Charact
 fun SystemProfile.visibleAttributes(sheet: CharacterSheet): List<SheetAttr> =
     attributes.filter { it.key !in sheet.hiddenAttributes }
 
-/** Aba em que a ficha abre: o Perfil para ficha recém-criada ou sem nome; senão a Ficha. */
-fun initialSheetTab(startOnProfile: Boolean, name: String): String =
-    if (startOnProfile || name.isBlank()) "Perfil" else "Ficha"
+/** Aba em que a ficha abre: Editar quando está em criação (assistente), Perfil se sem nome, senão Jogar. */
+fun initialSheetTab(startOnProfile: Boolean, name: String, inCreation: Boolean = false): String = when {
+    inCreation -> "Editar"
+    startOnProfile || name.isBlank() -> "Perfil"
+    else -> "Jogar"
+}
 
 fun shortResourceLabel(resource: SheetResource): String = when (resource.key) {
     "hp" -> "PV"
@@ -419,22 +498,30 @@ object SystemProfiles {
             RuleSystemKind.CUSTOM, RuleSystemKind.GENERIC -> custom(prefs, def)
             RuleSystemKind.VAMPIRE -> SystemProfile(
                 id = def.id, name = def.name,
-                attributes = def.attributes.map { SheetAttr(it.key, it.label, it.abbreviation, 1, false) },
+                attributes = def.attributes.map { SheetAttr(it.key, it.label, it.abbreviation, 1, false, group = it.group) },
                 resources = def.resources.map { SheetResource(it.key, it.label, it.defaultMaximum) },
                 skillTemplates = vampireSkills,
                 usesLevels = false, usesArmorClass = false, usesSkills = true, autoProficiency = false,
                 conceptLabel = "Clã", originLabel = "Conceito",
                 initiativeFormula = "1d10 + DES + RAC",
-                rollStyle = ROLL_POOL, poolSides = 10, poolTarget = 6, dice = listOf(10)
+                rollStyle = ROLL_POOL, poolSides = 10, poolTarget = 6, dice = listOf(10),
+                creationSpec = CreationSpec(defaultMethod = CreationMethod.FREE)
             )
             else -> SystemProfile(
                 id = def.id, name = def.name,
-                attributes = def.attributes.map { SheetAttr(it.key, it.label, it.abbreviation, it.defaultValue, it.hasModifier) },
+                attributes = def.attributes.map { SheetAttr(it.key, it.label, it.abbreviation, it.defaultValue, it.hasModifier, group = it.group) },
                 resources = def.resources.map { SheetResource(it.key, it.label, it.defaultMaximum) },
                 skillTemplates = dndSkills,
                 usesLevels = true, usesArmorClass = true, usesSkills = true, autoProficiency = true,
                 conceptLabel = "Classe", originLabel = "Raça / origem",
-                testFormula = "1d20 + FOR + PROF", initiativeFormula = "1d20 + DES"
+                testFormula = "1d20 + FOR + PROF", initiativeFormula = "1d20 + DES",
+                creationSpec = CreationSpec(
+                    allowedMethods = CreationMethod.all,
+                    defaultMethod = CreationMethod.POINT_BUY,
+                    budget = 27, minBase = 8, maxBase = 15, costs = DND_POINT_COSTS,
+                    array = DND_STANDARD_ARRAY, rollFormula = "4d6", rollMin = 3, rollMax = 18, finalCap = 20,
+                    initialHpFormula = "DADO_VIDA + CON"
+                )
             )
         }
     }
@@ -525,7 +612,7 @@ private fun CharacterSheet.toJson(): JSONObject = JSONObject()
         resources.forEach { (k, v) -> o.put(k, JSONObject().put("current", v.current).put("max", v.max)) }
     })
     .put("skills", JSONArray().also { a ->
-        skills.forEach { a.put(JSONObject().put("name", it.name).put("attr", it.attributeKey).put("prof", it.proficient).put("extra", it.extra).put("system", it.systemId)) }
+        skills.forEach { a.put(JSONObject().put("name", it.name).put("attr", it.attributeKey).put("prof", it.proficient).put("extra", it.extra).put("system", it.systemId).put("fav", it.favorite)) }
     })
     .put("attacks", JSONArray().also { a ->
         attacks.forEach { a.put(JSONObject().put("name", it.name).put("bonus", it.bonus).put("damage", it.damage)) }
@@ -547,7 +634,24 @@ private fun CharacterSheet.toJson(): JSONObject = JSONObject()
     .put("personality", personality).put("ideals", ideals).put("bonds", bonds).put("flaws", flaws)
     .put("money", money)
     .put("equipment", equipment).put("notes", notes)
-    .put("role", role)
+    .put("role", role).put("campaignId", campaignId)
+    .put("creation", creation)
+    .put("baseAttributes", intMapToJson(baseAttributes)).put("attributeBonuses", intMapToJson(attributeBonuses))
+    .put("hitDie", hitDie).put("ownerUserId", ownerUserId)
+    .put("wizardStep", wizardStep).put("conceptOptionId", conceptOptionId)
+    .put("originOptionId", originOptionId).put("backgroundOptionId", backgroundOptionId)
+    .put("asiGrants", JSONArray().also { a ->
+        asiGrants.forEach {
+            a.put(JSONObject().put("id", it.id).put("points", it.points).put("reason", it.reason)
+                .put("applied", intMapToJson(it.applied)).put("done", it.done))
+        }
+    })
+    .put("levelHistory", JSONArray().also { a ->
+        levelHistory.forEach {
+            a.put(JSONObject().put("level", it.level).put("hp", it.hpGained).put("asiGranted", it.asiGranted)
+                .put("asiApplied", intMapToJson(it.asiApplied)).put("done", it.done).put("note", it.note))
+        }
+    })
 
 private fun decodeCharacter(o: JSONObject): CharacterSheet = CharacterSheet(
     id = o.getString("id"),
@@ -563,7 +667,7 @@ private fun decodeCharacter(o: JSONObject): CharacterSheet = CharacterSheet(
         }
     },
     skills = o.optJSONArray("skills").objects().map {
-        SkillEntry(it.optString("name"), it.optString("attr"), it.optBoolean("prof"), it.optInt("extra"), it.optString("system"))
+        SkillEntry(it.optString("name"), it.optString("attr"), it.optBoolean("prof"), it.optInt("extra"), it.optString("system"), it.optBoolean("fav"))
     },
     attacks = o.optJSONArray("attacks").objects().map {
         AttackEntry(it.optString("name"), it.optString("bonus"), it.optString("damage"))
@@ -587,7 +691,29 @@ private fun decodeCharacter(o: JSONObject): CharacterSheet = CharacterSheet(
     personality = o.optString("personality"), ideals = o.optString("ideals"), bonds = o.optString("bonds"),
     flaws = o.optString("flaws"), money = o.optString("money"),
     equipment = o.optString("equipment"), notes = o.optString("notes"),
-    role = SheetRole.normalize(o.optString("role", SheetRole.PLAYER))
+    role = SheetRole.normalize(o.optString("role", SheetRole.PLAYER)),
+    campaignId = o.optString("campaignId"),
+    creation = CreationState.normalize(o.optString("creation")),
+    baseAttributes = jsonToIntMap(o.optJSONObject("baseAttributes")),
+    attributeBonuses = jsonToIntMap(o.optJSONObject("attributeBonuses")),
+    hitDie = o.optInt("hitDie"),
+    ownerUserId = o.optString("ownerUserId"),
+    wizardStep = o.optInt("wizardStep", 0),
+    conceptOptionId = o.optString("conceptOptionId"),
+    originOptionId = o.optString("originOptionId"),
+    backgroundOptionId = o.optString("backgroundOptionId"),
+    asiGrants = o.optJSONArray("asiGrants").objects().map {
+        AsiGrant(
+            id = it.optString("id"), points = it.optInt("points"), reason = it.optString("reason"),
+            applied = jsonToIntMap(it.optJSONObject("applied")), done = it.optBoolean("done")
+        )
+    },
+    levelHistory = o.optJSONArray("levelHistory").objects().map {
+        LevelEntry(
+            level = it.optInt("level"), hpGained = it.optInt("hp"), asiGranted = it.optInt("asiGranted"),
+            asiApplied = jsonToIntMap(it.optJSONObject("asiApplied")), done = it.optBoolean("done"), note = it.optString("note")
+        )
+    }
 )
 
 private fun MonsterSheet.toJson(): JSONObject = JSONObject()
@@ -682,6 +808,15 @@ object SheetStore {
      * nome exibido, que ainda é aceito como alternativa.
      */
     fun activeSystemId(prefs: SharedPreferences): String {
+        // 0.10.x: o sistema ativo é o da campanha ativa. Sem campanha, vale o jeito antigo.
+        CampaignStore.active(prefs)?.systemId?.let { id ->
+            if (systemOptions(prefs).any { it.id == id }) return id
+        }
+        return legacyActiveSystemId(prefs)
+    }
+
+    /** Sistema guardado antes das campanhas múltiplas (0.9.x). Também alimenta a migração para a primeira campanha. */
+    fun legacyActiveSystemId(prefs: SharedPreferences): String {
         val options = systemOptions(prefs)
         prefs.getString("active_campaign_system_id", null)?.let { id ->
             if (options.any { it.id == id }) return id
@@ -691,11 +826,30 @@ object SheetStore {
         return RuleSystemCatalog.systems.firstOrNull { it.name == name }?.id ?: "dnd5e"
     }
 
-    fun setActiveSystem(prefs: SharedPreferences, systemId: String) {
+    /**
+     * Define o sistema da campanha ativa. Devolve false (sem mudar nada) quando a campanha já tem personagens:
+     * o sistema dela fica fixo para as fichas continuarem coerentes.
+     */
+    fun setActiveSystem(prefs: SharedPreferences, systemId: String): Boolean {
+        val active = CampaignStore.active(prefs)
+        if (active != null && active.systemId != systemId) {
+            if (!canChangeCampaignSystem(active.id, loadCharacters(prefs))) return false
+            CampaignStore.update(prefs, active.copy(systemId = systemId))
+        }
         prefs.edit()
             .putString("active_campaign_system_id", systemId)
             .putString("active_campaign_system", systemDisplayName(prefs, systemId))
             .apply()
+        return true
+    }
+
+    /**
+     * Move a ficha para uma campanha (ou tira dela, com [campaign] nulo). Se o sistema da campanha é outro, a ficha é
+     * vinculada a ele sem apagar nada (ver [rebindCharacter]).
+     */
+    fun moveToCampaign(prefs: SharedPreferences, sheet: CharacterSheet, campaign: Campaign?): CharacterSheet {
+        val bound = if (sheetMoveChangesSystem(sheet, campaign)) rebindCharacter(prefs, sheet, campaign!!.systemId) else sheet
+        return bound.copy(campaignId = campaign?.id.orEmpty())
     }
 
     /**
@@ -748,18 +902,24 @@ object SheetStore {
 
     fun loadCharacters(prefs: SharedPreferences): List<CharacterSheet> =
         load(prefs, CHARACTERS, "records_characters", ::decodeCharacter,
-            migrate = { o ->
-                CharacterSheet(
-                    id = o.optString("id").ifBlank { newId() }, name = o.optString("name"),
-                    systemId = activeSystemId(prefs), concept = o.optString("category"),
-                    imageUri = o.optString("imageUri"),
-                    notes = listOf(o.optString("detail"), o.optString("notes")).filter { it.isNotBlank() }.joinToString("\n")
-                )
-            },
-            defaults = { demoCharacters(prefs) })
+            migrate = { decodeCharacter(it) },
+            defaults = { emptyList() })
 
-    fun saveCharacters(prefs: SharedPreferences, list: List<CharacterSheet>) =
+    /** Apaga todas as fichas existentes no aparelho (sem migração legada — v0.11.x). */
+    fun clearCharacters(prefs: SharedPreferences) {
+        prefs.edit().remove(CHARACTERS).remove("records_characters").apply()
+    }
+
+    /**
+     * Chamado depois de gravar as fichas (0.10.8): é por aqui que o app do jogador percebe que a ficha mudou e a manda ao
+     * mestre sozinho. Fica nulo nos testes.
+     */
+    @Volatile var onCharactersSaved: ((SharedPreferences) -> Unit)? = null
+
+    fun saveCharacters(prefs: SharedPreferences, list: List<CharacterSheet>) {
         save(prefs, CHARACTERS, list.map { it.toJson() })
+        onCharactersSaved?.invoke(prefs)
+    }
 
     fun loadMonsters(prefs: SharedPreferences): List<MonsterSheet> {
         val loaded = load(prefs, BESTIARY, "records_bestiary", ::decodeMonster,
@@ -882,18 +1042,137 @@ object SheetStore {
 
     private fun demoItems(): List<ItemEntry> = listOf(
         ItemEntry(id = "demo-adaga", name = "Adaga", type = "Arma", weight = 0.5, value = "2 po",
-            damage = "1d4 perfurante", properties = "Acuidade, leve, arremesso",
-            description = "Lâmina curta e afiada. Item demonstrativo editável."),
+            damage = "1d4 perfurante", properties = "Acuidade, leve, arremesso", systemId = "dnd5e",
+            description = "Lâmina curta e afiada (SRD)."),
+        ItemEntry(id = "demo-espada-longa", name = "Espada longa", type = "Arma", weight = 1.5, value = "15 po",
+            damage = "1d8 cortante", properties = "Versátil (1d10)", systemId = "dnd5e",
+            description = "Espada marcial clássica de uma ou duas mãos (SRD)."),
+        ItemEntry(id = "demo-espada-curta", name = "Espada curta", type = "Arma", weight = 1.0, value = "10 po",
+            damage = "1d6 perfurante", properties = "Acuidade, leve", systemId = "dnd5e",
+            description = "Lâmina ágil ideal para combate rápido (SRD)."),
+        ItemEntry(id = "demo-machado-grande", name = "Machado grande", type = "Arma", weight = 3.5, value = "30 po",
+            damage = "1d12 cortante", properties = "Pesada, duas mãos", systemId = "dnd5e",
+            description = "Arma pesada de impacto devastador (SRD)."),
+        ItemEntry(id = "demo-arco-longo", name = "Arco longo", type = "Arma", weight = 1.0, value = "50 po",
+            damage = "1d8 perfurante", properties = "Munição (45/180 m), pesada, duas mãos", systemId = "dnd5e",
+            description = "Arco de longo alcance (SRD)."),
+        ItemEntry(id = "demo-bordao", name = "Bordão", type = "Arma", weight = 2.0, value = "2 pp",
+            damage = "1d6 contundente", properties = "Versátil (1d8)", systemId = "dnd5e",
+            description = "Cajado de madeira resistente (SRD)."),
+        ItemEntry(id = "demo-couro", name = "Armadura de couro", type = "Armadura", weight = 5.0, value = "10 po",
+            armorClass = 11, properties = "Armadura leve (11 + DES)", systemId = "dnd5e",
+            description = "Proteção flexível feita de couro curtido (SRD)."),
+        ItemEntry(id = "demo-cota-malha", name = "Cota de malha", type = "Armadura", weight = 27.5, value = "75 po",
+            armorClass = 16, properties = "Armadura pesada (FOR 13, desvantagem em Furtividade)", systemId = "dnd5e",
+            description = "Anéis metálicos entrelaçados (SRD)."),
+        ItemEntry(id = "demo-escudo", name = "Escudo", type = "Escudo", weight = 3.0, value = "10 po",
+            armorClass = 2, properties = "+2 na CA", systemId = "dnd5e",
+            description = "Escudo de madeira ou metal empunhado em uma mão (SRD)."),
         ItemEntry(id = "demo-pocao", name = "Poção de cura", type = "Consumível", rarity = "Comum", weight = 0.5,
-            value = "50 po", damage = "2d4+2 de cura", description = "Restaura pontos de vida. Item demonstrativo editável.")
+            value = "50 po", damage = "2d4+2 de cura", systemId = "dnd5e",
+            description = "Restaura pontos de vida ao ser ingerida (SRD).")
     )
 
     private fun demoSpells(): List<SpellEntry> = listOf(
         SpellEntry(
-            id = "demo-chama", name = "Chama viva", level = 1, school = "Evocação",
-            castingTime = "1 ação", range = "18 m", components = "V, S", duration = "Instantânea",
-            damage = "2d8 necrótico",
-            description = "Uma labareda escura atinge uma criatura à vista. Magia demonstrativa editável."
+            id = "demo-raio-de-fogo", name = "Raio de fogo", level = 0, school = "Evocação",
+            classes = "Feiticeiro, Mago", castingTime = "1 ação", range = "36 m", components = "V, S",
+            duration = "Instantânea", damage = "1d10 fogo", systemId = "dnd5e",
+            description = "Você arremessa um dardo de fogo contra uma criatura ou objeto ao alcance (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-chama-sagrada", name = "Chama sagrada", level = 0, school = "Evocação",
+            classes = "Clérigo", castingTime = "1 ação", range = "18 m", components = "V, S",
+            duration = "Instantânea", damage = "1d8 radiante", systemId = "dnd5e",
+            description = "Um brilho semelhante a uma chama desce sobre uma criatura à vista (salvaguarda de DES) (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-rajada-mistica", name = "Rajada mística", level = 0, school = "Evocação",
+            classes = "Bruxo", castingTime = "1 ação", range = "36 m", components = "V, S",
+            duration = "Instantânea", damage = "1d10 energético", systemId = "dnd5e",
+            description = "Um feixe de energia crepitante dispara na direção de uma criatura ao alcance (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-prestidigitacao", name = "Prestidigitação", level = 0, school = "Transmutação",
+            classes = "Bardo, Bruxo, Feiticeiro, Mago", castingTime = "1 ação", range = "3 m", components = "V, S",
+            duration = "Até 1 hora", systemId = "dnd5e",
+            description = "Truque mágico menor para efeitos sensoriais, acender/apagar chamas ou limpar objetos (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-misseis-magicos", name = "Mísseis mágicos", level = 1, school = "Evocação",
+            classes = "Feiticeiro, Mago", castingTime = "1 ação", range = "36 m", components = "V, S",
+            duration = "Instantânea", damage = "3d4+3 energético", systemId = "dnd5e",
+            description = "Três dardos brilhantes de força mágica atingem automaticamente os alvos escolhidos (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-curar-ferimentos", name = "Curar ferimentos", level = 1, school = "Evocação",
+            classes = "Bardo, Clérigo, Druida, Paladino, Patrulheiro", castingTime = "1 ação", range = "Toque",
+            components = "V, S", duration = "Instantânea", damage = "1d8 + SAB cura", systemId = "dnd5e",
+            description = "Uma criatura que você tocar recupera pontos de vida (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-escudo-arcano", name = "Escudo arcano", level = 1, school = "Abjuração",
+            classes = "Feiticeiro, Mago", castingTime = "1 reação", range = "Pessoal", components = "V, S",
+            duration = "1 rodada", systemId = "dnd5e",
+            description = "Uma barreira invisível de força mágica concede +5 na CA até o início do seu próximo turno (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-bencao", name = "Bênção", level = 1, school = "Encantamento",
+            classes = "Clérigo, Paladino", castingTime = "1 ação", range = "9 m", components = "V, S, M",
+            duration = "Concentração, até 1 minuto", concentration = true, systemId = "dnd5e",
+            description = "Até três criaturas adicionam 1d4 em jogadas de ataque e salvaguardas (SRD)."
+        ),
+        SpellEntry(
+            id = "demo-marca-do-cacador", name = "Marca do caçador", level = 1, school = "Adivinhação",
+            classes = "Patrulheiro", castingTime = "1 ação bônus", range = "27 m", components = "V",
+            duration = "Concentração, até 1 hora", concentration = true, damage = "1d6 extra", systemId = "dnd5e",
+            description = "Você marca uma criatura como sua presa e causa 1d6 de dano adicional ao atingi-la (SRD)."
         )
     )
 }
+
+/** Ficha em texto JSON, para mandar pela rede (0.10.7). */
+fun CharacterSheet.toJsonString(): String = toJson().toString()
+
+/** Lê uma ficha de um texto JSON; devolve null se estiver malformado. */
+fun characterFromJson(raw: String): CharacterSheet? = runCatching { decodeCharacter(JSONObject(raw)) }.getOrNull()
+
+// --- itens e magias criados pelo jogador (0.10.15) --------------------------------------------
+
+/** Item em JSON de uma linha, para ir ao mestre dentro da ficha. */
+fun ItemEntry.toJsonString(): String = toJson().toString()
+
+/** Lê um item de um texto JSON; devolve null se estiver malformado (a conferência de id e nome é de `selectNewEntries`). */
+fun itemFromJson(raw: String): ItemEntry? = runCatching { decodeItem(JSONObject(raw)) }.getOrNull()
+
+/** Magia em JSON de uma linha, para ir ao mestre dentro da ficha. */
+fun SpellEntry.toJsonString(): String = toJson().toString()
+
+/** Lê uma magia de um texto JSON; devolve null se estiver malformada (a conferência de id e nome é de `selectNewEntries`). */
+fun spellFromJson(raw: String): SpellEntry? = runCatching { decodeSpell(JSONObject(raw)) }.getOrNull()
+
+/** Característica em JSON de uma linha, para ir ao mestre dentro da ficha (0.10.16). */
+fun TraitEntry.toJsonString(): String = toJson().toString()
+
+/** Lê uma característica de um texto JSON; devolve null se estiver malformada (a conferência de id e nome é de `selectNewEntries`). */
+fun traitFromJson(raw: String): TraitEntry? = runCatching { decodeTrait(JSONObject(raw)) }.getOrNull()
+
+/**
+ * A ficha como vai ao mestre: o JSON dela mais os campos "customItems", "customSpells" e "customTraits" com o que o jogador criou. Sem nada
+ * criado, é exatamente o JSON da ficha (como era até a 0.10.14). Versões antigas ignoram os campos extras.
+ */
+fun CharacterSheet.toJsonStringWithCustom(items: List<String>, spells: List<String>, traits: List<String> = emptyList()): String {
+    if (items.isEmpty() && spells.isEmpty() && traits.isEmpty()) return toJsonString()
+    val o = toJson()
+    if (items.isNotEmpty()) o.put("customItems", JSONArray(items))
+    if (spells.isNotEmpty()) o.put("customSpells", JSONArray(spells))
+    if (traits.isNotEmpty()) o.put("customTraits", JSONArray(traits))
+    return o.toString()
+}
+
+/** O que o jogador criou, lido do JSON da ficha que chegou. Texto ilegível, grande demais ou em excesso é ignorado. */
+fun customEntriesFromSheetJson(raw: String): CustomEntries = runCatching {
+    val o = JSONObject(raw)
+    fun list(key: String): List<String> = runCatching { o.optJSONArray(key).strings() }.getOrDefault(emptyList())
+    cleanCustom(CustomEntries(list("customItems"), list("customSpells"), list("customTraits")))
+}.getOrDefault(CustomEntries())

@@ -2,22 +2,22 @@
 
 Aplicativo Android de RPG de mesa **para qualquer sistema e qualquer estilo de jogo** (fantasia, terror, ficção científica, investigação...), feito em Kotlin e Jetpack Compose. Funciona 100% offline, com modo claro e escuro.
 
-**Versão:** 0.9.16 (beta) · **Application ID:** `com.example.rpgsombrio` · **minSdk:** 26 · **targetSdk:** 35
+**Versão:** 0.11.5 (beta) · **Application ID:** `com.example.rpgsombrio` · **minSdk:** 26 · **targetSdk:** 35
 
 ## Funcionalidades
 
 - **Início** — tela de abertura enxuta: campanha atual e atalhos para personagens e dados.
-- **Campanha** — nome, descrição e sistema de regras.
+- **Campanhas com mestre** — várias campanhas; quem cria é o mestre e os personagens nascem dentro dela, herdando o sistema. Calculadora de pontos e trava de criação (D&D 5e), nível controlado pelo mestre com assistente de level up, edição livre e atributo extra para o mestre, e fichas dos jogadores com aprovação do mestre.
 - **Configurações** — aparência (claro, escuro ou do celular) e informações do app.
 - **Personagens, Bestiário e Grimório** — criação guiada (nome, classe e origem), escolha de quais atributos aparecem em cada ficha, fichas com cabeçalho (avatar, PV, CA, iniciativa) e abas Ficha, Combate, Itens e Perfil, guiadas pelo sistema da campanha. Retrato da galeria ou avatar em pixel art.
 - **Itens e Traços** — biblioteca de itens (tipo, peso, bônus, dano) e de vantagens/desvantagens com custo em pontos; a ficha tem inventário e orçamento de pontos.
 - **Sistemas** — construtor de sistemas próprios (atributos, recursos, perícias, dados, fórmulas). D&D 5e, D&D 2024 e Vampiro vêm como modelos editáveis.
 - **Motor de regras** — rolagens (d4–d100), fórmulas com variáveis (`1d20 + DES + PROF`), testes contra CD, iniciativa, turnos, ataques, salvaguardas, condições com duração e salvaguardas contra a morte.
 - **Modo mesa** — combate para jogo presencial: todo mundo rola o dado físico e o app só acompanha iniciativa, PV e condições (padrão). O jogador digita o d20 e vê o total já com o bônus.
-- **Mesa em rede** — o mestre abre a mesa (endereço + código de 4 dígitos) e os jogadores entram pelos celulares na mesma rede Wi-Fi (ou na zona Wi-Fi do mestre). Eles veem a ordem de iniciativa, "É a sua vez!" e o PV do próprio personagem; das criaturas, só o estado (Ferido, Quase morto...). Sem internet, sem conta.
+- **Mesa em rede** — o mestre abre a mesa (endereço + código de 4 dígitos) e os jogadores entram pelos celulares na mesma rede Wi-Fi (ou na zona Wi-Fi do mestre). Eles veem a ordem de iniciativa, "É a sua vez!" e o PV do próprio personagem; das criaturas, só o estado (Ferido, Quase morto...). Cada jogador tem senha pessoal (o app cuida dela), a mesa segue conectada com o app em segundo plano (aviso "Mesa conectada") e o jogador entra na campanha com o mesmo código. Sem internet, sem conta.
 - **Arena de combate** — versão animada, em que o app rola os dados (desligue o Modo mesa para usá-la).
 - **Visual neutro e colorido** — modo claro e escuro; cada tipo de conteúdo tem a sua cor.
-- **Criador de aparência legado** — avatar em pixel art gerado por código; a substituição pelo Character Studio ilustrado está em desenvolvimento.
+- **Criador de aparência legado** — avatar em pixel art gerado por código.
 
 Os dados ficam no aparelho (SharedPreferences/JSON).
 
@@ -33,7 +33,6 @@ app/src/main/java/com/example/rpgsombrio/
 │   ├── Saves.kt             salvaguardas
 │   └── Death.kt             morte e estabilização
 ├── data/                  Modelos e persistência local
-│   └── studio/              modelos de projetos e assets do Studio
 │   ├── RpgModels.kt · SheetModels.kt · SystemModels.kt
 │   └── UserSystems.kt · CombatStore.kt
 └── ui/                    Interface (Jetpack Compose)
@@ -44,7 +43,7 @@ app/src/main/java/com/example/rpgsombrio/
     ├── library/ · settings/ biblioteca e configurações
     ├── characters/ · bestiary/ · spellbook/ · items/ · traits/ · systems/
     ├── combat/              motor, arena de batalha e painel de salvaguardas
-    └── avatar/              criador legado e Character Studio em evolução
+    └── avatar/              criador de aparência (avatar em pixel art)
 
 app/src/test/              Testes unitários do motor e dos modelos
 docs/                      Arquitetura, roadmap e exemplos
@@ -65,7 +64,7 @@ O workflow [`.github/workflows/android.yml`](.github/workflows/android.yml) roda
 
 ## Limitações conhecidas
 
-- Sem contas, login ou nuvem. A mesa em rede só vale na mesma rede local, sem QR code, e o servidor do mestre para se o Android suspender o app.
+- Sem contas, login ou nuvem. A mesa em rede só vale na mesma rede local, sem QR code. Em segundo plano ela depende do serviço "Mesa conectada"; se o Android matar o app (ou a economia de bateria for agressiva), a conexão cai.
 - Sem banco Room; sem exportar/importar backup (reinstalar o app pode perder os dados).
 - Itens equipados ainda não alteram atributos (a CA já é alterada).
 

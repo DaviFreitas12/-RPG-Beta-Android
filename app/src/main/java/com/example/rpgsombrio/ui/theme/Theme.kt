@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.core.view.WindowCompat
@@ -32,7 +34,7 @@ object RpgPalette {
     private const val PREFS = "rpg_local"
     private const val KEY = "theme_mode"
 
-    var mode by mutableStateOf(ThemeMode.SYSTEM)
+    var mode by mutableStateOf(ThemeMode.DARK)
         private set
     private var systemDark by mutableStateOf(false)
 
@@ -46,7 +48,7 @@ object RpgPalette {
     /** Lê a preferência salva e o modo atual do sistema. Chamado uma vez ao abrir o app. */
     fun init(context: Context) {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        mode = ThemeMode.values().firstOrNull { it.name == saved } ?: ThemeMode.SYSTEM
+        mode = ThemeMode.values().firstOrNull { it.name == saved } ?: ThemeMode.DARK
         val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         systemDark = night == Configuration.UI_MODE_NIGHT_YES
     }
@@ -59,27 +61,31 @@ object RpgPalette {
 
 private fun pick(light: Long, dark: Long): Color = Color(if (RpgPalette.dark) dark else light)
 
-// Base neutra: fundo quente no claro, grafite no escuro. O destaque é um verde-água vivo.
-internal val Night: Color get() = pick(0xFFF6F5F2, 0xFF0F1113)        // fundo
-internal val Panel: Color get() = pick(0xFFFFFFFF, 0xFF181B1F)        // cartões
-internal val Panel2: Color get() = pick(0xFFECEAE5, 0xFF23272D)       // superfícies elevadas, campos, pílulas
-internal val Brand: Color get() = pick(0xFF0C7F73, 0xFF2DD4BF)        // botões principais
-internal val Accent: Color get() = pick(0xFF0B6E64, 0xFF5EEAD4)       // títulos de seção, ícones e destaques
-internal val OnBrand: Color get() = pick(0xFFFFFFFF, 0xFF04211D)      // texto sobre Brand/Accent
-internal val Ink: Color get() = pick(0xFF1C1E22, 0xFFECEEF1)          // texto principal
-internal val Muted: Color get() = pick(0xFF5E6571, 0xFF9AA3AE)        // texto secundário
-internal val Danger: Color get() = pick(0xFFD1324A, 0xFFFF6B7A)       // dano e alertas
-internal val Hairline: Color get() = pick(0x1A000000, 0x1FFFFFFF)     // contornos discretos
-internal val OutlineColor: Color get() = pick(0xFFC4C8CF, 0xFF3A3F47) // bordas de campos
+// Dark fantasy. Escuro: breu quente, ouro envelhecido e pergaminho. Claro: pergaminho, bronze e carmesim.
+// O vermelho continua reservado para dano e perigo (Danger); os botões e destaques usam ouro/bronze.
+internal val Night: Color get() = pick(0xFFE9DEC6, 0xFF0B0908)        // fundo
+internal val Panel: Color get() = pick(0xFFF4ECDA, 0xFF15110F)        // cartões
+internal val Panel2: Color get() = pick(0xFFDFD2B4, 0xFF211B16)       // superfícies elevadas, campos, pílulas
+internal val Brand: Color get() = pick(0xFF6B4A12, 0xFFB8892E)        // botões principais (bronze / ouro velho)
+internal val Accent: Color get() = pick(0xFF7A1D22, 0xFFE0BB6A)       // títulos de seção, ícones e destaques (carmesim / ouro)
+internal val OnBrand: Color get() = pick(0xFFF6EBD2, 0xFF1A1208)      // texto sobre Brand/Accent
+internal val Ink: Color get() = pick(0xFF2A1F14, 0xFFE8DCC4)          // texto principal (tinta / pergaminho)
+internal val Muted: Color get() = pick(0xFF665641, 0xFFA39580)        // texto secundário
+internal val Danger: Color get() = pick(0xFFB3261E, 0xFFE0545C)       // dano e alertas
+internal val Hairline: Color get() = pick(0x336B4A12, 0x33C9A24B)     // contornos discretos (com um toque de ouro)
+internal val OutlineColor: Color get() = pick(0xFFB9A783, 0xFF4A3F33) // bordas de campos
 
 // Cores de apoio. Estados: Good (ok), Warn (atenção), Danger (dano). Categorias do Acervo: Coral, Violet, Amber, Sky.
 // O vermelho fica reservado para dano e perigo; nenhuma categoria usa tons próximos dele.
-internal val Good: Color get() = pick(0xFF15803D, 0xFF4ADE80)
-internal val Warn: Color get() = pick(0xFFB45309, 0xFFFACC15)
-internal val Sky: Color get() = pick(0xFF2563EB, 0xFF7AB6FF)
-internal val Violet: Color get() = pick(0xFF7C3AED, 0xFFB79CFF)
-internal val Coral: Color get() = pick(0xFFD9622B, 0xFFFF9A6B)
-internal val Amber: Color get() = pick(0xFFB86E00, 0xFFFFC857)
+internal val Good: Color get() = pick(0xFF2F6B2F, 0xFF86B36B)
+internal val Warn: Color get() = pick(0xFF9A5B00, 0xFFE0A33A)
+internal val Sky: Color get() = pick(0xFF1F4E8C, 0xFF84A9CC)
+internal val Violet: Color get() = pick(0xFF5B3A9B, 0xFFA98FCE)
+internal val Coral: Color get() = pick(0xFFB4501F, 0xFFDB7C4E)
+internal val Amber: Color get() = pick(0xFF8A5A00, 0xFFD6A23E)
+
+/** Fonte de toda a interface. Serifada (a do sistema) para o clima de grimório; troque por FontFamily.Default para voltar. */
+private val RpgFont: FontFamily = FontFamily.Serif
 
 /**
  * O Material usa alturas de linha fixas (24sp no corpo), que ficam enormes quando o texto
@@ -87,7 +93,14 @@ internal val Amber: Color get() = pick(0xFFB86E00, 0xFFFFC857)
  */
 private fun TextStyle.tight(factor: Float = 1.4f) = copy(lineHeight = factor.em)
 
-private val RpgTypography: Typography = Typography().let { t ->
+private val RpgTypography: Typography = Typography().let { t0 ->
+    val t = Typography(
+        displayLarge = t0.displayLarge.copy(fontFamily = RpgFont), displayMedium = t0.displayMedium.copy(fontFamily = RpgFont), displaySmall = t0.displaySmall.copy(fontFamily = RpgFont),
+        headlineLarge = t0.headlineLarge.copy(fontFamily = RpgFont), headlineMedium = t0.headlineMedium.copy(fontFamily = RpgFont), headlineSmall = t0.headlineSmall.copy(fontFamily = RpgFont),
+        titleLarge = t0.titleLarge.copy(fontFamily = RpgFont), titleMedium = t0.titleMedium.copy(fontFamily = RpgFont), titleSmall = t0.titleSmall.copy(fontFamily = RpgFont),
+        bodyLarge = t0.bodyLarge.copy(fontFamily = RpgFont), bodyMedium = t0.bodyMedium.copy(fontFamily = RpgFont), bodySmall = t0.bodySmall.copy(fontFamily = RpgFont),
+        labelLarge = t0.labelLarge.copy(fontFamily = RpgFont), labelMedium = t0.labelMedium.copy(fontFamily = RpgFont), labelSmall = t0.labelSmall.copy(fontFamily = RpgFont)
+    )
     t.copy(
         headlineLarge = t.headlineLarge.tight(1.2f), headlineMedium = t.headlineMedium.tight(1.2f), headlineSmall = t.headlineSmall.tight(1.25f),
         titleLarge = t.titleLarge.tight(1.25f), titleMedium = t.titleMedium.tight(1.3f), titleSmall = t.titleSmall.tight(1.3f),
@@ -131,13 +144,13 @@ internal fun RpgTheme(content: @Composable () -> Unit) {
         colorScheme = scheme,
         typography = RpgTypography,
         shapes = Shapes(
-            extraSmall = RoundedCornerShape(12.dp),
-            small = RoundedCornerShape(14.dp),
-            medium = RoundedCornerShape(18.dp),
-            large = RoundedCornerShape(24.dp),
-            extraLarge = RoundedCornerShape(28.dp)
+            extraSmall = RoundedCornerShape(4.dp),
+            small = RoundedCornerShape(6.dp),
+            medium = RoundedCornerShape(8.dp),
+            large = RoundedCornerShape(12.dp),
+            extraLarge = RoundedCornerShape(16.dp)
         )
     ) {
-        content()
+        ProvideTextStyle(TextStyle(fontFamily = RpgFont)) { content() }
     }
 }

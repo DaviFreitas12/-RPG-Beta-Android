@@ -301,7 +301,8 @@ data class AttackOption(
 /** "+4" vira "1d20 + +4"; vazio vira só o dado-base; um texto que já traz dados é usado como está. */
 fun attackFormula(bonus: String, profile: SystemProfile?): String {
     val b = bonus.trim()
-    val base = baseDie(profile)
+    val sysFormula = profile?.attackFormula.orEmpty().trim()
+    val base = if (sysFormula.isNotEmpty()) sysFormula else baseDie(profile)
     if (b.isEmpty()) return base
     if (DICE_TERM.containsMatchIn(b)) return b
     return "$base + $b"

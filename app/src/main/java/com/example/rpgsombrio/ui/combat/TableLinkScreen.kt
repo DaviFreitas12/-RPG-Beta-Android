@@ -1,6 +1,13 @@
 package com.example.rpgsombrio.ui.combat
 
+import android.Manifest
+import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,18 +22,20 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.rpgsombrio.data.ApprovalHub
+import com.example.rpgsombrio.data.CampaignStore
 import com.example.rpgsombrio.data.CharacterSheet
 import com.example.rpgsombrio.data.ItemEntry
 import com.example.rpgsombrio.data.SystemProfiles
@@ -58,16 +67,24 @@ internal fun TableLinkCard(
     playerSheet: CharacterSheet?, library: List<ItemEntry>, prefs: SharedPreferences, engine: RpgEngine
 ) {
     val mode = TableSession.mode
-    val view = LocalView.current
-    // Com a mesa aberta ou conectada a tela não deve apagar, senão o Android derruba a conexão.
-    DisposableEffect(mode) {
-        view.keepScreenOn = mode != "off"
-        onDispose { view.keepScreenOn = false }
+    // Mesa em segundo plano (0.10.8): um serviço com aviso fixo mantém a conexão (ver TableService); a tela pode apagar.
+    val context = LocalContext.current
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** Android 13+: pede para mostrar o aviso "Mesa conectada". Se negar, a mesa funciona do mesmo jeito. */
+    fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     var error by remember { mutableStateOf("") }
-    var address by rememberSaveable { mutableStateOf(prefs.getString("net_host", "") ?: "") }
-    var joinCode by rememberSaveable { mutableStateOf("") }
+    // 0.10.12: quem já entrou na campanha do personagem não digita endereço e código de novo: vêm da entrada na campanha
+    // (o código de convite da campanha é o da mesa).
+    val joinedCampaignId = playerSheet?.campaignId.orEmpty()
+    val savedAddress = prefs.getString("join_addr_$joinedCampaignId", null).orEmpty().takeIf { joinedCampaignId.isNotBlank() }
+    val savedCode = prefs.getString("join_code_$joinedCampaignId", null).orEmpty().takeIf { joinedCampaignId.isNotBlank() }
+    var address by rememberSaveable(joinedCampaignId) { mutableStateOf(savedAddress?.takeIf { it.isNotBlank() } ?: prefs.getString("net_host", "") ?: "") }
+    var joinCode by rememberSaveable(joinedCampaignId) { mutableStateOf(savedCode.orEmpty()) }
     var initiative by remember { mutableStateOf(0) }
 
     when (mode) {
@@ -80,14 +97,41 @@ internal fun TableLinkCard(
                 if (addresses.size > 1) Text("Mais de um endereço: use o da rede onde os jogadores estão.", color = Muted, fontSize = 12.sp)
             }
             Text("Código: ${TableSession.code}", color = Accent, fontWeight = FontWeight.Black, fontSize = 26.sp)
+            if (TableSession.campaignName.isNotBlank()) {
+                Text("Campanha: ${TableSession.campaignName}. Este código também é o de convite: os jogadores entram na campanha por ele (aba Campanha > Entrar em campanha).", color = Muted, fontSize = 12.sp)
+            }
             Text("Jogadores conectados: ${TableSession.clients}", color = Muted, fontSize = 13.sp)
-            Text("Mantenha este app aberto. A tela fica ligada enquanto a mesa estiver aberta.", color = Muted, fontSize = 12.sp)
+            // 0.10.8: aviso ao mestre de que há mudanças de ficha esperando aprovação.
+            val approvalsTick = TableSession.approvalsTick
+            val waiting = remember(approvalsTick) { ApprovalHub.get(prefs).pending().size }
+            if (waiting > 0) {
+                Text("$waiting pedido(s) de alteração de ficha esperando você. Abra a aba Campanha para aprovar ou recusar.", color = Amber, fontSize = 13.sp)
+            }
+            if (TableSession.players.isNotEmpty()) {
+                Text(
+                    "Cada jogador tem uma senha pessoal (o app cuida dela). Se alguém trocou de celular ou apagou os dados do app e não consegue entrar, toque em \"Liberar de novo\".",
+                    color = Muted, fontSize = 12.sp
+                )
+                TableSession.players.forEach { player ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            player.name, color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        OutlinedButton(onClick = { TableSession.releasePlayer(player.playerId) }) { Text("Liberar de novo") }
+                    }
+                }
+            }
+            Text("Pode sair do app: a mesa continua aberta e aparece o aviso \"Mesa conectada\" na barra de notificações.", color = Muted, fontSize = 12.sp)
+            BatteryHint()
             OutlinedButton(onClick = { TableSession.stop() }, modifier = Modifier.fillMaxWidth()) { Text("Fechar mesa") }
         }
 
         "client" -> {
             EditorCard("MESA EM REDE • JOGADOR", statusText(TableSession.status)) {
-                OutlinedButton(onClick = { TableSession.stop() }, modifier = Modifier.fillMaxWidth()) { Text("Sair da mesa") }
+                BatteryHint()
+                Text("Você entra sozinho na mesa da campanha quando o mestre a abre. Se sair daqui, só volta quando tocar em Entrar na mesa.", color = Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = { TableSession.leave() }, modifier = Modifier.fillMaxWidth()) { Text("Sair da mesa") }
             }
             TableSession.snapshot?.let { RemoteOrderView(it, TableSession.myId) }
         }
@@ -97,9 +141,16 @@ internal fun TableLinkCard(
             if (playerSheet == null) "Abra a mesa para os jogadores entrarem pelos celulares (mesma rede Wi-Fi)."
             else "Entre na mesa do mestre pela rede Wi-Fi para ver a ordem de iniciativa e a sua vez."
         ) {
+            if (playerSheet != null && !savedCode.isNullOrBlank()) {
+                val campaignName = CampaignStore.load(prefs).firstOrNull { it.id == joinedCampaignId }?.name.orEmpty()
+                Text("Endereço e código já preenchidos da campanha${if (campaignName.isBlank()) "" else " $campaignName"}. É só tocar em Entrar na mesa.", color = Muted, fontSize = 12.sp)
+            }
             if (playerSheet == null) {
                 Button(
-                    onClick = { error = TableSession.startHost().orEmpty() }, modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        requestNotificationPermission()
+                        error = TableSession.startHost(CampaignStore.active(prefs)).orEmpty()
+                    }, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Brand)
                 ) { Text("Abrir mesa") }
             } else {
@@ -112,12 +163,14 @@ internal fun TableLinkCard(
                             error = "Informe o endereço do mestre e o código de 4 dígitos."
                         } else {
                             error = ""
+                            requestNotificationPermission()
                             prefs.edit().putString("net_host", address.trim()).apply()
                             val profile = SystemProfiles.resolve(prefs, playerSheet.systemId)
                             val me = characterCombatant(engine, playerSheet, profile, library)
                             TableSession.join(
                                 address,
-                                ClientMsg.Hello(joinCode, playerSheet.id, me.name, initiative, me.currentHp, me.maxHp, me.armorClass)
+                                ClientMsg.Hello(joinCode, playerSheet.id, me.name, initiative, me.currentHp, me.maxHp, me.armorClass),
+                                playerSheet.campaignId
                             )
                         }
                     },
@@ -129,10 +182,29 @@ internal fun TableLinkCard(
     }
 }
 
+/** Dica de bateria (0.10.8): alguns celulares matam apps em segundo plano mesmo com o aviso fixo. */
+@Composable
+private fun BatteryHint() {
+    val context = LocalContext.current
+    Text(
+        "Se a conexão cair quando você sai do app, tire o RPG da economia de bateria: abra os ajustes, procure o app e escolha \"Sem restrições\" (ou \"Não otimizar\").",
+        color = Muted, fontSize = 12.sp
+    )
+    OutlinedButton(
+        onClick = {
+            try {
+                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) { }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Abrir ajustes de bateria") }
+}
+
 private fun statusText(status: String): String = when (status) {
     "connected" -> "Conectado ao mestre."
     "reconnecting" -> "Procurando o mestre… (tentando de novo a cada poucos segundos)"
     "denied" -> "Código errado. Saia da mesa e entre de novo com o código certo."
+    "locked" -> "Este personagem já está em uso por outro aparelho. Se for o seu, peça ao mestre para tocar em \"Liberar de novo\" ao lado do seu nome e entre outra vez."
     else -> "Conectando…"
 }
 
